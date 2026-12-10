@@ -13,6 +13,9 @@ export interface IUser extends Document {
   avatarUrl?: string;
   permissions: string[];
   status: 'active' | 'suspended';
+  failedLoginAttempts: number;
+  lockUntil?: Date;
+  tokenVersion: number;
   lastLoginAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -30,6 +33,9 @@ const userSchema = new Schema<IUser>(
     avatarUrl: { type: String },
     permissions: { type: [String], default: [] },
     status: { type: String, enum: ['active', 'suspended'], default: 'active', index: true },
+    failedLoginAttempts: { type: Number, default: 0 },
+    lockUntil: { type: Date },
+    tokenVersion: { type: Number, default: 0 },
     lastLoginAt: { type: Date },
   },
   { timestamps: true },

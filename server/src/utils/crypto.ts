@@ -60,5 +60,36 @@ export function verifyUrlToken(storageKey: string, token: string): boolean {
     .createHmac('sha256', env.SIGNED_URL_SECRET)
     .update(`${storageKey}:${expiresAtMs}`)
     .digest('hex');
-  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length) return false;
+  return crypto.timingSafeEqual(sigBuf, expBuf);
+}
+
+export function signHdUnlockToken(eventId: string, ttlMs = 7 * 86400 * 1000): string {
+  const exp = Date.now() + ttlMs;
+  const nonce = crypto.randomBytes(6).toString('hex');
+  const sig = crypto
+    .createHmac('sha256', env.SIGNED_URL_SECRET)
+    .update(`hd:${eventId}:${exp}:${nonce}`)
+    .digest('hex');
+  return `hd.${exp}.${nonce}.${sig}`;
+}
+
+export function verifyHdUnlockToken(token: string | undefined, eventId: string): boolean {
+  if (!token) return false;
+  const parts = String(token).split('.');
+  if (parts.length !== 4 || parts[0] !== 'hd') return false;
+  const exp = Number(parts[1]);
+  const nonce = parts[2];
+  const sig = parts[3];
+  if (!Number.isFinite(exp) || Date.now() > exp || !nonce || !sig) return false;
+  const expected = crypto
+    .createHmac('sha256', env.SIGNED_URL_SECRET)
+    .update(`hd:${eventId}:${exp}:${nonce}`)
+    .digest('hex');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length) return false;
+  return crypto.timingSafeEqual(sigBuf, expBuf);
 }

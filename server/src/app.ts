@@ -8,6 +8,7 @@ import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
 import { logger } from './utils/logger';
 import { generalLimiter, authLimiter } from './middleware/rateLimit';
+import { sanitizeRequest } from './middleware/sanitize';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { callAiHealth } from './services/aiClient';
 import { swaggerSpec } from './docs/swagger';
@@ -27,12 +28,20 @@ import { storageRouter } from './modules/storage/storage.routes';
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
 
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      frameguard: { action: 'deny' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );
+  app.use((_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    next();
+  });
   app.use(
     cors({
       origin: [env.CLIENT_URL, 'http://localhost:5173', 'http://127.0.0.1:5173'],
@@ -42,6 +51,7 @@ export function createApp() {
   app.use(compression());
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
+  app.use(sanitizeRequest);
   app.use(generalLimiter);
 
   if (env.NODE_ENV !== 'test') {
@@ -61,7 +71,9 @@ export function createApp() {
     });
   });
 
-  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+  if (env.NODE_ENV !== 'production') {
+    app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+  }
 
   app.use('/api/v1/auth', authLimiter, authRouter);
   app.use('/api/v1/studios', studioRouter);

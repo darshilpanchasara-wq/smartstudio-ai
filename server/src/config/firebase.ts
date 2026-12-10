@@ -31,6 +31,7 @@ export interface VerifiedFirebaseToken {
   phoneNumber?: string;
   name?: string;
   provider?: string;
+  isMock?: boolean;
 }
 
 export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFirebaseToken> {
@@ -42,19 +43,21 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
       phoneNumber: decoded.phone_number,
       name: decoded.name,
       provider: decoded.firebase?.sign_in_provider,
+      isMock: false,
     };
   }
 
-  // Dev/Test mock Firebase token format: "mock-firebase:<uid>:<email>:<name>"
-  if (idToken.startsWith('mock-firebase:')) {
+  // Mock tokens are strictly forbidden in production and cannot impersonate existing studio/admin accounts
+  if (env.NODE_ENV !== 'production' && idToken.startsWith('mock-firebase:')) {
     const [, uid, email, name] = idToken.split(':');
     return {
       uid: uid || `mock_${Date.now()}`,
       email: email || undefined,
       name: name || 'Demo User',
       provider: 'mock-firebase',
+      isMock: true,
     };
   }
 
-  throw new Error('Firebase credentials not configured and token is not a valid mock token');
+  throw new Error('Firebase authentication is not enabled on this server');
 }

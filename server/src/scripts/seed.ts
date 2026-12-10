@@ -162,14 +162,18 @@ export async function ensureBaselineSeed(): Promise<void> {
 
   if (await User.exists({ email: 'studio@murlidharstudio.in' })) return;
 
-  const pwHash = await bcrypt.hash('Password@123', 10);
+  const [adminPwHash, studioPwHash, clientPwHash] = await Promise.all([
+    bcrypt.hash(env.SEED_ADMIN_PASSWORD, 12),
+    bcrypt.hash(env.SEED_STUDIO_PASSWORD, 12),
+    bcrypt.hash(env.SEED_CLIENT_PASSWORD, 12),
+  ]);
 
   await User.create({
     uid: 'admin_seed_01',
     role: 'admin',
     email: 'admin@smartstudio.ai',
     name: 'Platform Admin',
-    passwordHash: pwHash,
+    passwordHash: adminPwHash,
     permissions: ['*'],
     status: 'active',
   });
@@ -179,7 +183,7 @@ export async function ensureBaselineSeed(): Promise<void> {
     role: 'studio',
     email: 'studio@murlidharstudio.in',
     name: 'PARMAR GIRISHBHAI',
-    passwordHash: pwHash,
+    passwordHash: studioPwHash,
     permissions: ['events:write', 'photos:write', 'people:manage', 'team:manage', 'billing:manage'],
     status: 'active',
   });
@@ -214,7 +218,7 @@ export async function ensureBaselineSeed(): Promise<void> {
     role: 'client',
     email: 'client@example.com',
     name: 'Meera Shah',
-    passwordHash: pwHash,
+    passwordHash: clientPwHash,
     permissions: [],
     status: 'active',
   });

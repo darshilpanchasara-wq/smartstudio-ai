@@ -3,6 +3,7 @@ import { Studio } from './studio.model';
 import { User } from '../users/user.model';
 import { ConflictError, NotFoundError } from '../../utils/errors';
 import { generateToken } from '../../utils/ids';
+import { generateStrongRandomPassword } from '../../utils/password';
 import { recordAudit } from '../audit/audit.model';
 
 export async function getStudioById(studioId: string) {
@@ -41,7 +42,8 @@ export async function inviteTeamMember(
   const existing = await User.findOne({ email: input.email.toLowerCase() });
   if (existing) throw new ConflictError('A user with this email already exists');
 
-  const passwordHash = await bcrypt.hash(input.password || 'Welcome@123', 10);
+  const generatedPassword = input.password || generateStrongRandomPassword();
+  const passwordHash = await bcrypt.hash(generatedPassword, 12);
   const member = await User.create({
     uid: `team_${generateToken(8)}`,
     role: 'studio',

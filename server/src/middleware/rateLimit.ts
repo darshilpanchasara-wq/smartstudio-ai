@@ -5,21 +5,58 @@ import { AppError } from '../utils/errors';
 
 export const generalLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 300,
+  max: 250,
   standardHeaders: true,
   legacyHeaders: false,
 });
 
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 50,
+  max: env.NODE_ENV === 'test' ? 100 : 20,
   standardHeaders: true,
   legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'AUTH_RATE_LIMIT',
+      message: 'Too many authentication requests. Please try again in 15 minutes.',
+    },
+  },
+});
+
+export const portalAccessLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 100 : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'EVENT_ACCESS_RATE_LIMIT',
+      message: 'Too many event access attempts. Please wait a few minutes.',
+    },
+  },
+});
+
+export const portalMutationLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 100 : 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMIT',
+      message: 'Too many requests from this IP. Please try again shortly.',
+    },
+  },
 });
 
 export const selfieMatchLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 25,
+  standardHeaders: true,
+  legacyHeaders: false,
   message: {
     success: false,
     error: {

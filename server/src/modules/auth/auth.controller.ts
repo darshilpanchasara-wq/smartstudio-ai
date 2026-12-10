@@ -2,9 +2,11 @@ import { NextFunction, Request, Response } from 'express';
 import { User } from '../users/user.model';
 import { Studio } from '../studios/studio.model';
 import {
+  changeUserPassword,
   exchangeFirebaseSession,
   loginWithPassword,
   registerUser,
+  revokeAllUserSessions,
   sanitizeUser,
 } from './auth.service';
 import { logger } from '../../utils/logger';
@@ -56,6 +58,28 @@ export async function meHandler(req: Request, res: Response, next: NextFunction)
         impersonatedBy: req.auth!.impersonatedBy,
       },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function changePasswordHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await changeUserPassword(
+      req.auth!.userId,
+      req.body.currentPassword,
+      req.body.newPassword,
+    );
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function logoutAllHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await revokeAllUserSessions(req.auth!.userId);
+    res.json({ success: true, data: result });
   } catch (err) {
     next(err);
   }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { strongPasswordZod } from '../auth/auth.validation';
 
 export const updateStudioSchema = z.object({
   body: z.object({
@@ -32,7 +33,7 @@ export const inviteTeamMemberSchema = z.object({
   body: z.object({
     name: z.string().min(2).max(100),
     email: z.string().email(),
-    password: z.string().min(6).max(128).optional(),
+    password: strongPasswordZod.optional(),
     permissions: z
       .array(z.enum(['events:write', 'photos:write', 'people:manage', 'team:manage', 'billing:manage']))
       .default(['events:write', 'photos:write']),

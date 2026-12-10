@@ -1,21 +1,27 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sparkles, Mail, Lock, User as UserIcon, Building2, ArrowLeft } from 'lucide-react';
+import { Sparkles, Eye, EyeOff, ShieldCheck, ArrowLeft, CheckCircle2, Circle } from 'lucide-react';
 import { api } from '../services/api';
 import { signInWithGoogleAdapter } from '../services/firebase';
 import { useAppStore } from '../app/store';
 import { Button, Input, Badge } from '../components/ui/Primitives';
 import { useToast } from '../components/ui/Toast';
+import { evaluatePasswordStrength } from '../utils/password';
 
 type AuthMode = 'studio-login' | 'studio-register' | 'client-login' | 'forgot';
+
+const HAS_FIREBASE_WEB_CONFIG = Boolean(import.meta.env.VITE_FIREBASE_API_KEY);
 
 export function AuthPage() {
   const [mode, setMode] = useState<AuthMode>('studio-login');
   const [name, setName] = useState('');
   const [studioName, setStudioName] = useState('');
-  const [email, setEmail] = useState('studio@murlidharstudio.in');
-  const [password, setPassword] = useState('Password@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
 
   const navigate = useNavigate();
   const setAuth = useAppStore((s) => s.setAuth);
@@ -36,6 +42,15 @@ export function AuthPage() {
         toast({ title: 'Reset email sent', description: 'Check your inbox for recovery instructions.' });
         setMode('studio-login');
       } else if (mode === 'studio-register') {
+        if (!strength.valid) {
+          toast({
+            title: 'Weak password',
+            description: 'Use at least 12 characters with upper, lower, number, and symbol.',
+            variant: 'error',
+          });
+          setLoading(false);
+          return;
+        }
         const res = await api.post('/auth/register', {
           name,
           email,
@@ -54,20 +69,6 @@ export function AuthPage() {
       }
     } catch (err) {
       toast({ title: 'Authentication failed', description: (err as Error).message, variant: 'error' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemoLogin = async (demoEmail: string) => {
-    setLoading(true);
-    try {
-      const res = await api.post('/auth/login', { email: demoEmail, password: 'Password@123' });
-      setAuth(res.data.data);
-      toast({ title: `Signed in as ${res.data.data.user.name}` });
-      routeAfterAuth(res.data.data.user.role);
-    } catch (err) {
-      toast({ title: 'Demo login failed', description: (err as Error).message, variant: 'error' });
     } finally {
       setLoading(false);
     }
@@ -153,8 +154,8 @@ export function AuthPage() {
               type="button"
               onClick={() => {
                 setMode(k);
-                if (k === 'client-login') setEmail('client@example.com');
-                if (k === 'studio-login') setEmail('studio@murlidharstudio.in');
+                setPassword('');
+                setEmail('');
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 mode === k
@@ -216,14 +217,79 @@ export function AuthPage() {
           />
 
           {mode !== 'forgot' && (
-            <Input
-              label="Password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-            />
+            <div className="space-y-2">
+              <div className="relative">
+                <Input
+                  label="Password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimum 12 characters (A-Z, a-z, 0-9, !@#$)"
+                  autoComplete={mode === 'studio-register' ? 'new-password' : 'current-password'}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-8 text-slatebrand hover:text-navy dark:hover:text-white"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+
+              {mode === 'studio-register' && password.length > 0 && (
+                <div className="p-3 rounded-xl bg-canvas dark:bg-slate-900 border border-borderbrand dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-navy dark:text-white">
+                      Password Strength
+                    </span>
+                    <span
+                      className={`font-semibold ${
+                        strength.valid
+                          ? 'text-successbrand'
+                          : strength.score >= 3
+                            ? 'text-amber-600'
+                            : 'text-rose-600'
+                      }`}
+                    >
+                      {strength.label}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <div
+                        key={n}
+                        className={`h-1.5 rounded-full ${
+                          strength.score >= n
+                            ? strength.valid
+                              ? 'bg-emerald-500'
+                              : 'bg-amber-500'
+                            : 'bg-slate-200 dark:bg-slate-700'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 text-[11px] text-slatebrand">
+                    {[
+                      [strength.checks.length, '12+ characters'],
+                      [strength.checks.upper && strength.checks.lower, 'Upper & lowercase'],
+                      [strength.checks.digit, 'At least 1 number'],
+                      [strength.checks.symbol, 'Special symbol (!@#$)'],
+                    ].map(([ok, label]) => (
+                      <div key={String(label)} className="flex items-center gap-1">
+                        {ok ? (
+                          <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                        ) : (
+                          <Circle className="w-3 h-3 text-slate-400 shrink-0" />
+                        )}
+                        <span>{String(label)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           <Button type="submit" loading={loading} className="w-full" size="lg">
@@ -231,51 +297,40 @@ export function AuthPage() {
               ? 'Create Studio Account'
               : mode === 'forgot'
                 ? 'Send Reset Link'
-                : 'Sign In'}
+                : 'Sign In Securely'}
           </Button>
         </form>
 
         {mode !== 'forgot' && (
-          <>
-            <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-borderbrand dark:bg-slate-800" />
-              <span className="text-xs text-slatebrand">or continue with</span>
-              <div className="h-px flex-1 bg-borderbrand dark:bg-slate-800" />
-            </div>
+          <div className="mt-6 space-y-4">
+            {HAS_FIREBASE_WEB_CONFIG && (
+              <>
+                <div className="my-4 flex items-center gap-3">
+                  <div className="h-px flex-1 bg-borderbrand dark:bg-slate-800" />
+                  <span className="text-xs text-slatebrand">or continue with</span>
+                  <div className="h-px flex-1 bg-borderbrand dark:bg-slate-800" />
+                </div>
+                <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={loading}>
+                  Continue with Google (Firebase)
+                </Button>
+              </>
+            )}
 
-            <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={loading}>
-              Continue with Google (Firebase)
-            </Button>
-
-            <div className="mt-6 p-4 rounded-xl bg-canvas dark:bg-slate-900 border border-borderbrand dark:border-slate-800 space-y-2">
-              <p className="text-xs font-semibold text-navy dark:text-white">
-                Quick Demo Accounts (Password: <code className="font-mono">Password@123</code>)
+            <div className="p-4 rounded-xl bg-canvas dark:bg-slate-900 border border-borderbrand dark:border-slate-800 space-y-2">
+              <p className="text-xs font-semibold text-navy dark:text-white flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" /> Protected Workspace Access
               </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleDemoLogin('studio@murlidharstudio.in')}
-                >
-                  <Building2 className="w-3.5 h-3.5" /> MURLIDHAR STUDIO
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleDemoLogin('admin@smartstudio.ai')}
-                >
-                  <Lock className="w-3.5 h-3.5" /> Platform Admin
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleDemoLogin('client@example.com')}
-                >
-                  <UserIcon className="w-3.5 h-3.5" /> Client Demo
-                </Button>
-              </div>
+              <p className="text-xs text-slatebrand leading-relaxed">
+                Admin and Studio credentials are hardened with 12-round bcrypt hashing, 5-attempt brute-force lockout, and token rotation.
+              </p>
+              <Link
+                to="/portal?code=AARAV26"
+                className="inline-flex text-xs font-semibold text-violet-600 hover:underline pt-1"
+              >
+                Looking for wedding photos as a guest? Open Guest Portal (AARAV26) →
+              </Link>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>

@@ -47,7 +47,7 @@ describe('SmartStudio AI Server API Tests', () => {
   it('authenticates studio, admin, and client users and enforces role middleware', async () => {
     const studioLogin = await request(app).post('/api/v1/auth/login').send({
       email: 'studio@murlidharstudio.in',
-      password: 'Password@123',
+      password: process.env.SEED_STUDIO_PASSWORD || 'Murlidhar#Vault98795!Qx2',
     });
     expect(studioLogin.status).toBe(200);
     studioToken = studioLogin.body.data.token;
@@ -55,14 +55,14 @@ describe('SmartStudio AI Server API Tests', () => {
 
     const adminLogin = await request(app).post('/api/v1/auth/login').send({
       email: 'admin@smartstudio.ai',
-      password: 'Password@123',
+      password: process.env.SEED_ADMIN_PASSWORD || 'SysAdmin#Shield$2026!Kp9',
     });
     expect(adminLogin.status).toBe(200);
     adminToken = adminLogin.body.data.token;
 
     const clientLogin = await request(app).post('/api/v1/auth/login').send({
       email: 'client@example.com',
-      password: 'Password@123',
+      password: process.env.SEED_CLIENT_PASSWORD || 'Meera#Gallery$2026!Vn7',
     });
     expect(clientLogin.status).toBe(200);
     clientToken = clientLogin.body.data.token;
@@ -133,7 +133,7 @@ describe('SmartStudio AI Server API Tests', () => {
     const regRes = await request(app).post('/api/v1/auth/register').send({
       name: 'Free Tester',
       email: `free_${Date.now()}@test.com`,
-      password: 'Password@123',
+      password: 'FreeStudio#Vault99!Rz',
       role: 'studio',
       studioName: 'Free Limit Studio',
     });
@@ -155,5 +155,60 @@ describe('SmartStudio AI Server API Tests', () => {
       .set('Authorization', `Bearer ${freeToken}`)
       .send({ title: 'Free Event 4', type: 'birthday', date: '2026-12-22' });
     expect(fourth.status).toBe(402);
+  });
+
+  it('rejects weak passwords, locks brute-force logins, and revokes tokens on password rotation', async () => {
+    const weakReg = await request(app).post('/api/v1/auth/register').send({
+      name: 'Weak Tester',
+      email: `weak_${Date.now()}@test.com`,
+      password: 'Password@123',
+      role: 'studio',
+      studioName: 'Weak Studio',
+    });
+    expect(weakReg.status).toBe(400);
+
+    const testEmail = `sec_${Date.now()}@test.com`;
+    const initialPw = 'Initial#Vault$2026!Qa1';
+    const reg = await request(app).post('/api/v1/auth/register').send({
+      name: 'Security Studio',
+      email: testEmail,
+      password: initialPw,
+      role: 'studio',
+      studioName: 'Secure Lens Studio',
+    });
+    expect(reg.status).toBe(201);
+    const oldToken = reg.body.data.token;
+
+    // Rotating password invalidates older JWTs
+    const rotatedPw = 'Rotated#Vault$2026!Zb8';
+    const rotateRes = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${oldToken}`)
+      .send({ currentPassword: initialPw, newPassword: rotatedPw });
+    expect(rotateRes.status).toBe(200);
+    const newToken = rotateRes.body.data.token;
+    expect(newToken).toBeTruthy();
+
+    const oldMe = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${oldToken}`);
+    expect(oldMe.status).toBe(401);
+
+    const newMe = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${newToken}`);
+    expect(newMe.status).toBe(200);
+
+    // 5 bad passwords trigger temporary lockout (429)
+    for (let i = 0; i < 4; i++) {
+      const fail = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: testEmail, password: 'WrongPassword!12345' });
+      expect(fail.status).toBe(401);
+    }
+    const locked = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: testEmail, password: 'WrongPassword!12345' });
+    expect(locked.status).toBe(429);
   });
 });

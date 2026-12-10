@@ -26,6 +26,9 @@ const envSchema = z.object({
   SIGNED_URL_SECRET: z.string().default('dev-signed-url-secret-change-in-production'),
   CAPTCHA_SECRET: z.string().default('dev-captcha-secret'),
   CAPTCHA_BYPASS_TOKEN: z.string().default('dev-human-verified'),
+  SEED_ADMIN_PASSWORD: z.string().default('SysAdmin#Shield$2026!Kp9'),
+  SEED_STUDIO_PASSWORD: z.string().default('Murlidhar#Vault98795!Qx2'),
+  SEED_CLIENT_PASSWORD: z.string().default('Meera#Gallery$2026!Vn7'),
 
   FIREBASE_PROJECT_ID: z.string().optional().default(''),
   FIREBASE_CLIENT_EMAIL: z.string().optional().default(''),

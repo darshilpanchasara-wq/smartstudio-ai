@@ -30,6 +30,7 @@ export interface JwtPayload {
   role: UserRole;
   studioId?: string;
   impersonatedBy?: string;
+  tokenVersion?: number;
 }
 
 export function signSessionJwt(payload: JwtPayload): string {
@@ -52,6 +53,12 @@ export async function authenticate(
     const user = await User.findById(decoded.userId).lean();
     if (!user || user.status === 'suspended') {
       throw new UnauthorizedError('User session is invalid or suspended');
+    }
+    if (
+      typeof decoded.tokenVersion === 'number' &&
+      decoded.tokenVersion !== (user.tokenVersion ?? 0)
+    ) {
+      throw new UnauthorizedError('Session revoked. Please sign in again.');
     }
 
     req.auth = {

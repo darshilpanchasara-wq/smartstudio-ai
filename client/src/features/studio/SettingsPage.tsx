@@ -1,16 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserPlus, Trash2, Send } from 'lucide-react';
+import { UserPlus, Trash2, Send, ShieldCheck, KeyRound, LogOut } from 'lucide-react';
 import { StudioLayout } from '../../components/layout/StudioLayout';
 import { Button, Card, Input, Badge } from '../../components/ui/Primitives';
 import { useToast } from '../../components/ui/Toast';
 import { api } from '../../services/api';
 import { useAppStore } from '../../app/store';
+import { evaluatePasswordStrength } from '../../utils/password';
 
 export function SettingsPage() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const setStudio = useAppStore((s) => s.setStudio);
+  const setAuth = useAppStore((s) => s.setAuth);
+  const logout = useAppStore((s) => s.logout);
+  const currentUser = useAppStore((s) => s.user);
+  const currentStudio = useAppStore((s) => s.studio);
 
   const { data: studio } = useQuery({
     queryKey: ['my-studio'],
@@ -46,6 +51,40 @@ export function SettingsPage() {
 
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const pwStrength = evaluatePasswordStrength(newPassword);
+
+  const changePasswordMutation = useMutation({
+    mutationFn: () =>
+      api.post('/auth/change-password', { currentPassword, newPassword }),
+    onSuccess: (res) => {
+      if (res.data?.data?.token && currentUser) {
+        setAuth({
+          token: res.data.data.token,
+          user: res.data.data.user || currentUser,
+          studio: currentStudio,
+        });
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      toast({
+        title: 'Password rotated successfully',
+        description: 'All older session tokens have been revoked.',
+      });
+    },
+    onError: (err: Error) =>
+      toast({ title: 'Password update failed', description: err.message, variant: 'error' }),
+  });
+
+  const logoutAllMutation = useMutation({
+    mutationFn: () => api.post('/auth/logout-all'),
+    onSuccess: () => {
+      toast({ title: 'All sessions revoked', description: 'Please sign in again with your password.' });
+      logout();
+    },
+  });
 
   useEffect(() => {
     if (studio) {
@@ -279,6 +318,71 @@ export function SettingsPage() {
             ))}
           </div>
         )}
+      </Card>
+
+      {/* Account Security & Password Rotation */}
+      <Card className="p-6 mt-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-semibold flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" /> Account Security &amp; Password Policy
+            </h2>
+            <p className="text-xs text-slatebrand">
+              Rotate your studio password (12+ chars, upper/lower/number/symbol) or revoke all logged-in devices immediately.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={logoutAllMutation.isPending}
+            onClick={() => logoutAllMutation.mutate()}
+          >
+            <LogOut className="w-3.5 h-3.5" /> Sign Out All Devices
+          </Button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!pwStrength.valid) {
+              toast({
+                title: 'Password not strong enough',
+                description: 'Must be 12+ characters with upper, lower, number & symbol.',
+                variant: 'error',
+              });
+              return;
+            }
+            changePasswordMutation.mutate();
+          }}
+          className="grid md:grid-cols-3 gap-4 items-end"
+        >
+          <Input
+            label="Current Password"
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            required
+          />
+          <div>
+            <Input
+              label="New Difficult Password"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Min 12 chars (A-Z, a-z, 0-9, !@#$)"
+              required
+            />
+            {newPassword && (
+              <p className={`text-[11px] mt-1 font-medium ${pwStrength.valid ? 'text-emerald-600' : 'text-amber-600'}`}>
+                Strength: {pwStrength.label}
+              </p>
+            )}
+          </div>
+          <Button type="submit" loading={changePasswordMutation.isPending}>
+            <KeyRound className="w-4 h-4" /> Rotate Password
+          </Button>
+        </form>
       </Card>
     </StudioLayout>
   );

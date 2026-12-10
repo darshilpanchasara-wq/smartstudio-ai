@@ -22,11 +22,139 @@ const PORT = Number(process.env.PORT || 5000);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const STORAGE_DIR = path.join(DATA_DIR, 'storage');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
+const RUNTIME_SECRETS_FILE = path.join(DATA_DIR, '.runtime-secrets.json');
 const SEED_PHOTOS_DIR = path.join(__dirname, 'assets', 'seed-photos');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'smartstudio-embarko-runtime-secret-key';
-const URL_SECRET = process.env.SIGNED_URL_SECRET || 'smartstudio-embarko-signed-url-secret';
+function loadOrCreateSecrets() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  let runtime = {};
+  if (fs.existsSync(RUNTIME_SECRETS_FILE)) {
+    try {
+      runtime = JSON.parse(fs.readFileSync(RUNTIME_SECRETS_FILE, 'utf8'));
+    } catch {
+      runtime = {};
+    }
+  }
+  let changed = false;
+  if (!runtime.jwtSecret) {
+    runtime.jwtSecret = crypto.randomBytes(48).toString('hex');
+    changed = true;
+  }
+  if (!runtime.urlSecret) {
+    runtime.urlSecret = crypto.randomBytes(48).toString('hex');
+    changed = true;
+  }
+  if (changed) {
+    fs.writeFileSync(RUNTIME_SECRETS_FILE, JSON.stringify(runtime), { mode: 0o600 });
+  }
+  return {
+    jwtSecret: process.env.JWT_SECRET || runtime.jwtSecret,
+    urlSecret: process.env.SIGNED_URL_SECRET || runtime.urlSecret,
+  };
+}
+
+const { jwtSecret: JWT_SECRET, urlSecret: URL_SECRET } = loadOrCreateSecrets();
+const BCRYPT_ROUNDS = 12;
+const DUMMY_BCRYPT_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKcEeO2M9r2y8k6l8N9x5G6X0M1P2Z4m0K9S2';
+const SEED_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || 'SysAdmin#Shield$2026!Kp9';
+const SEED_STUDIO_PASSWORD = process.env.SEED_STUDIO_PASSWORD || 'Murlidhar#Vault98795!Qx2';
+const SEED_CLIENT_PASSWORD = process.env.SEED_CLIENT_PASSWORD || 'Meera#Gallery$2026!Vn7';
+
+function validateStrongPassword(password) {
+  if (typeof password !== 'string' || password.length < 12) {
+    return { valid: false, reason: 'Password must be at least 12 characters long' };
+  }
+  if (password.length > 128) {
+    return { valid: false, reason: 'Password must not exceed 128 characters' };
+  }
+  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+    return { valid: false, reason: 'Password must include uppercase, lowercase, number, and symbol' };
+  }
+  const weak = ['password', '123456', 'qwerty', 'admin123', 'welcome', 'pass@123'];
+  if (weak.some((w) => password.toLowerCase().includes(w))) {
+    return { valid: false, reason: 'Password contains a commonly compromised pattern' };
+  }
+  return { valid: true };
+}
+
+function generateStrongRandomPassword(length = 18) {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%^&*-_=+?';
+  const all = upper + lower + digits + symbols;
+  const pick = (c) => c[crypto.randomInt(c.length)];
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  while (chars.length < length) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+function signHdUnlockToken(eventId, ttlMs = 7 * 86400 * 1000) {
+  const exp = Date.now() + ttlMs;
+  const nonce = crypto.randomBytes(6).toString('hex');
+  const sig = crypto.createHmac('sha256', URL_SECRET).update(`hd:${eventId}:${exp}:${nonce}`).digest('hex');
+  return `hd.${exp}.${nonce}.${sig}`;
+}
+
+function verifyHdUnlockToken(token, eventId) {
+  if (!token) return false;
+  const parts = String(token).split('.');
+  if (parts.length !== 4 || parts[0] !== 'hd') return false;
+  const [, expStr, nonce, sig] = parts;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || Date.now() > exp || !nonce || !sig) return false;
+  const expected = crypto.createHmac('sha256', URL_SECRET).update(`hd:${eventId}:${exp}:${nonce}`).digest('hex');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  return sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf);
+}
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function sanitizeValue(val, depth = 0) {
+  if (depth > 12 || val === null || val === undefined) return val;
+  if (Array.isArray(val)) return val.map((v) => sanitizeValue(v, depth + 1));
+  if (typeof val === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (FORBIDDEN_KEYS.has(k) || k.startsWith('$') || k.includes('.')) continue;
+      out[k] = sanitizeValue(v, depth + 1);
+    }
+    return out;
+  }
+  return val;
+}
+
+function sanitizeRequest(req, _res, next) {
+  if (req.body && typeof req.body === 'object') req.body = sanitizeValue(req.body);
+  if (req.query && typeof req.query === 'object') req.query = sanitizeValue(req.query);
+  if (req.params && typeof req.params === 'object') req.params = sanitizeValue(req.params);
+  next();
+}
+
+function createRateLimiter(windowMs, max, message) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const now = Date.now();
+    const record = hits.get(ip);
+    if (!record || now > record.resetAt) {
+      hits.set(ip, { count: 1, resetAt: now + windowMs });
+      if (hits.size > 5000) hits.clear();
+      return next();
+    }
+    record.count += 1;
+    if (record.count > max) {
+      res.setHeader('Retry-After', String(Math.ceil((record.resetAt - now) / 1000)));
+      return res.status(429).json({ success: false, error: { code: 'RATE_LIMIT', message } });
+    }
+    next();
+  };
+}
 
 const genId = (prefix = '') =>
   `${prefix}${crypto.randomBytes(8).toString('hex')}`;
@@ -211,6 +339,23 @@ async function initDbAndSeed() {
       if (db.studios?.[0] && (!db.studios[0].phone || db.studios[0].phone === '+91 98250 11223')) {
         db.studios[0].phone = '+91 98795 98568';
       }
+      if ((db.securityVersion || 0) < 2) {
+        const upgradeMap = {
+          'admin@smartstudio.ai': SEED_ADMIN_PASSWORD,
+          'studio@murlidharstudio.in': SEED_STUDIO_PASSWORD,
+          'client@example.com': SEED_CLIENT_PASSWORD,
+        };
+        for (const u of db.users || []) {
+          u.tokenVersion = u.tokenVersion || 0;
+          u.failedLoginAttempts = 0;
+          u.lockUntil = null;
+          const targetPw = upgradeMap[u.email];
+          if (targetPw && u.passwordHash && (await bcrypt.compare('Password@123', u.passwordHash))) {
+            u.passwordHash = await bcrypt.hash(targetPw, BCRYPT_ROUNDS);
+          }
+        }
+        db.securityVersion = 2;
+      }
       saveDb();
       return;
     } catch {
@@ -218,7 +363,12 @@ async function initDbAndSeed() {
     }
   }
 
-  const pwHash = await bcrypt.hash('Password@123', 10);
+  const [adminPwHash, studioPwHash, clientPwHash] = await Promise.all([
+    bcrypt.hash(SEED_ADMIN_PASSWORD, BCRYPT_ROUNDS),
+    bcrypt.hash(SEED_STUDIO_PASSWORD, BCRYPT_ROUNDS),
+    bcrypt.hash(SEED_CLIENT_PASSWORD, BCRYPT_ROUNDS),
+  ]);
+  db.securityVersion = 2;
 
   db.plans = [
     {
@@ -291,7 +441,9 @@ async function initDbAndSeed() {
       role: 'admin',
       email: 'admin@smartstudio.ai',
       name: 'Platform Admin',
-      passwordHash: pwHash,
+      passwordHash: adminPwHash,
+      tokenVersion: 0,
+      failedLoginAttempts: 0,
       permissions: ['*'],
       status: 'active',
     },
@@ -302,7 +454,9 @@ async function initDbAndSeed() {
       studioId,
       email: 'studio@murlidharstudio.in',
       name: 'PARMAR GIRISHBHAI',
-      passwordHash: pwHash,
+      passwordHash: studioPwHash,
+      tokenVersion: 0,
+      failedLoginAttempts: 0,
       permissions: ['events:write', 'photos:write', 'people:manage', 'team:manage', 'billing:manage'],
       status: 'active',
     },
@@ -312,7 +466,9 @@ async function initDbAndSeed() {
       role: 'client',
       email: 'client@example.com',
       name: 'Meera Shah',
-      passwordHash: pwHash,
+      passwordHash: clientPwHash,
+      tokenVersion: 0,
+      failedLoginAttempts: 0,
       permissions: [],
       status: 'active',
     },
@@ -642,10 +798,40 @@ const serializePhoto = (p, watermarkOnly = false) => {
 };
 
 const app = express();
-app.use(cors({ origin: true, credentials: true }));
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+});
+const ALLOWED_ORIGINS = new Set([
+  'https://murlidhar-smartstudio.embarko.app',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:5000',
+]);
+app.use(cors({
+  origin: (origin, cb) => {
+    if (!origin || ALLOWED_ORIGINS.has(origin) || origin.endsWith('.embarko.app')) return cb(null, true);
+    return cb(new Error('Origin not allowed by CORS policy'));
+  },
+  credentials: true,
+}));
 app.use(compression());
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
+app.use(sanitizeRequest);
+
+const globalApiLimiter = createRateLimiter(60 * 1000, 250, 'Too many API requests. Please slow down.');
+const authRouteLimiter = createRateLimiter(15 * 60 * 1000, 20, 'Too many authentication attempts. Try again in 15 minutes.');
+const portalAccessLimiter = createRateLimiter(10 * 60 * 1000, 20, 'Too many event code attempts. Please wait a few minutes.');
+const selfieRateLimiter = createRateLimiter(60 * 1000, 25, 'Too many selfie searches. Please wait a minute.');
+const portalWriteLimiter = createRateLimiter(10 * 60 * 1000, 25, 'Too many requests. Please wait a few minutes.');
+app.use('/api/', globalApiLimiter);
 
 const uploadMem = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 30 } });
 
@@ -659,11 +845,27 @@ function authMiddleware(req, res, next) {
     if (!u || u.status === 'suspended') {
       return res.status(401).json({ success: false, error: { message: 'Invalid session' } });
     }
+    if (typeof dec.tokenVersion === 'number' && dec.tokenVersion !== (u.tokenVersion ?? 0)) {
+      return res.status(401).json({ success: false, error: { message: 'Session revoked. Please sign in again.' } });
+    }
     req.auth = { ...dec, role: dec.impersonatedBy ? 'studio' : u.role, studioId: dec.studioId || u.studioId };
     next();
   } catch {
     res.status(401).json({ success: false, error: { message: 'Invalid or expired token' } });
   }
+}
+
+function findOwnedEvent(req, res, eventId) {
+  const evt = db.events.find((e) => e._id === eventId);
+  if (!evt) {
+    res.status(404).json({ success: false, error: { message: 'Event not found' } });
+    return null;
+  }
+  if (req.auth.role !== 'admin' && evt.studioId !== req.auth.studioId) {
+    res.status(403).json({ success: false, error: { message: 'Forbidden: event belongs to another studio' } });
+    return null;
+  }
+  return evt;
 }
 
 const requireRole = (...roles) => (req, res, next) => {
@@ -710,25 +912,58 @@ app.get('/api/v1/storage/file', async (req, res) => {
 });
 
 // Auth
-app.post('/api/v1/auth/login', async (req, res) => {
+app.post('/api/v1/auth/login', authRouteLimiter, async (req, res) => {
   const { email, password } = req.body || {};
   const user = db.users.find((u) => u.email?.toLowerCase() === String(email || '').toLowerCase());
-  if (!user || !(await bcrypt.compare(String(password || ''), user.passwordHash))) {
+  if (!user) {
+    await bcrypt.compare(String(password || ''), DUMMY_BCRYPT_HASH);
     return res.status(401).json({ success: false, error: { message: 'Invalid email or password' } });
   }
+  if (user.lockUntil && new Date(user.lockUntil) > new Date()) {
+    return res.status(429).json({ success: false, error: { message: 'Account temporarily locked after repeated failed attempts. Try again in 15 minutes.' } });
+  }
+  if (!(await bcrypt.compare(String(password || ''), user.passwordHash))) {
+    user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
+    if (user.failedLoginAttempts >= 5) {
+      user.lockUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    }
+    db.auditLogs.unshift({
+      _id: genId('aud_'),
+      actorUserId: { name: user.name, email: user.email, role: user.role },
+      actorRole: user.role,
+      action: user.lockUntil ? 'AUTH_ACCOUNT_LOCKED' : 'AUTH_LOGIN_FAILED',
+      resourceType: 'User',
+      createdAt: new Date().toISOString(),
+    });
+    saveDb();
+    if (user.lockUntil) {
+      return res.status(429).json({ success: false, error: { message: 'Too many failed attempts. Account locked for 15 minutes.' } });
+    }
+    return res.status(401).json({ success: false, error: { message: 'Invalid email or password' } });
+  }
+  user.failedLoginAttempts = 0;
+  user.lockUntil = null;
   const studio = user.studioId ? db.studios.find((s) => s._id === user.studioId) : null;
-  const token = jwt.sign({ userId: user._id, uid: user.uid, role: user.role, studioId: studio?._id }, JWT_SECRET, { expiresIn: '7d' });
+  const token = jwt.sign(
+    { userId: user._id, uid: user.uid, role: user.role, studioId: studio?._id, tokenVersion: user.tokenVersion ?? 0 },
+    JWT_SECRET,
+    { expiresIn: '7d' },
+  );
   db.auditLogs.unshift({ _id: genId('aud_'), actorUserId: { name: user.name, email: user.email, role: user.role }, actorRole: user.role, action: 'AUTH_LOGIN', resourceType: 'User', createdAt: new Date().toISOString() });
   saveDb();
   res.json({ success: true, data: { token, user: cleanUser(user), studio } });
 });
 
-app.post('/api/v1/auth/register', async (req, res) => {
+app.post('/api/v1/auth/register', authRouteLimiter, async (req, res) => {
   const { name, email, password, role = 'studio', studioName, city } = req.body || {};
+  const check = validateStrongPassword(password);
+  if (!check.valid) {
+    return res.status(400).json({ success: false, error: { message: check.reason } });
+  }
   if (db.users.some((u) => u.email?.toLowerCase() === String(email).toLowerCase())) {
     return res.status(409).json({ success: false, error: { message: 'Email already registered' } });
   }
-  const passwordHash = await bcrypt.hash(password || 'Password@123', 10);
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   const uid = genId('u_');
   const userId = genId('usr_');
   let studio = null;
@@ -753,25 +988,69 @@ app.post('/api/v1/auth/register', async (req, res) => {
     };
     db.studios.push(studio);
   }
-  const user = { _id: userId, uid, role, studioId: studio?._id, email: email.toLowerCase(), name, passwordHash, permissions: role === 'studio' ? ['events:write', 'photos:write'] : [], status: 'active' };
+  const safeRole = role === 'client' ? 'client' : 'studio';
+  const user = {
+    _id: userId,
+    uid,
+    role: safeRole,
+    studioId: studio?._id,
+    email: email.toLowerCase(),
+    name,
+    passwordHash,
+    tokenVersion: 0,
+    failedLoginAttempts: 0,
+    permissions: safeRole === 'studio' ? ['events:write', 'photos:write'] : [],
+    status: 'active',
+  };
   db.users.push(user);
   saveDb();
-  const token = jwt.sign({ userId: user._id, uid: user.uid, role: user.role, studioId: studio?._id }, JWT_SECRET, { expiresIn: '7d' });
+  const token = jwt.sign({ userId: user._id, uid: user.uid, role: user.role, studioId: studio?._id, tokenVersion: 0 }, JWT_SECRET, { expiresIn: '7d' });
   res.status(201).json({ success: true, data: { token, user: cleanUser(user), studio } });
 });
 
-app.post('/api/v1/auth/session', (req, res) => {
-  const { idToken, role = 'studio' } = req.body || {};
-  const parts = String(idToken || '').split(':');
-  const email = parts[2] || (role === 'studio' ? 'studio@murlidharstudio.in' : 'client@example.com');
-  const user = db.users.find((u) => u.email === email) || db.users[1];
-  const studio = user.studioId ? db.studios.find((s) => s._id === user.studioId) : null;
-  const token = jwt.sign({ userId: user._id, uid: user.uid, role: user.role, studioId: studio?._id }, JWT_SECRET, { expiresIn: '7d' });
-  res.json({ success: true, data: { token, user: cleanUser(user), studio } });
+app.post('/api/v1/auth/session', authRouteLimiter, (_req, res) => {
+  res.status(403).json({
+    success: false,
+    error: { message: 'Passwordless Firebase session exchange is disabled unless Firebase Admin credentials are configured.' },
+  });
 });
 
-app.post('/api/v1/auth/forgot-password', (_req, res) => {
-  res.json({ success: true, message: 'Password reset instructions sent.' });
+app.post('/api/v1/auth/forgot-password', authRouteLimiter, (_req, res) => {
+  res.json({ success: true, message: 'If an account exists with that email, password reset instructions have been sent.' });
+});
+
+app.post('/api/v1/auth/change-password', authMiddleware, async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  const user = db.users.find((u) => u._id === req.auth.userId);
+  if (!user || !(await bcrypt.compare(String(currentPassword || ''), user.passwordHash))) {
+    return res.status(401).json({ success: false, error: { message: 'Current password is incorrect' } });
+  }
+  const check = validateStrongPassword(newPassword);
+  if (!check.valid) {
+    return res.status(400).json({ success: false, error: { message: check.reason } });
+  }
+  if (currentPassword === newPassword) {
+    return res.status(400).json({ success: false, error: { message: 'New password must be different from current password' } });
+  }
+  user.passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  user.failedLoginAttempts = 0;
+  user.lockUntil = null;
+  db.auditLogs.unshift({ _id: genId('aud_'), actorUserId: { name: user.name, email: user.email, role: user.role }, actorRole: user.role, action: 'AUTH_PASSWORD_CHANGED', resourceType: 'User', createdAt: new Date().toISOString() });
+  saveDb();
+  const studio = user.studioId ? db.studios.find((s) => s._id === user.studioId) : null;
+  const token = jwt.sign({ userId: user._id, uid: user.uid, role: user.role, studioId: studio?._id, tokenVersion: user.tokenVersion }, JWT_SECRET, { expiresIn: '7d' });
+  res.json({ success: true, data: { token, user: cleanUser(user) } });
+});
+
+app.post('/api/v1/auth/logout-all', authMiddleware, (req, res) => {
+  const user = db.users.find((u) => u._id === req.auth.userId);
+  if (user) {
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    db.auditLogs.unshift({ _id: genId('aud_'), actorUserId: { name: user.name, email: user.email, role: user.role }, actorRole: user.role, action: 'AUTH_SESSIONS_REVOKED', resourceType: 'User', createdAt: new Date().toISOString() });
+    saveDb();
+  }
+  res.json({ success: true, data: { revoked: true } });
 });
 
 app.get('/api/v1/auth/me', authMiddleware, (req, res) => {
@@ -803,7 +1082,11 @@ app.get('/api/v1/studios/me/team', authMiddleware, requireRole('studio', 'admin'
 });
 
 app.post('/api/v1/studios/me/team', authMiddleware, requireRole('studio', 'admin'), async (req, res) => {
-  const { name, email, permissions = ['events:write', 'photos:write'] } = req.body || {};
+  const { name, email, password, permissions = ['events:write', 'photos:write'] } = req.body || {};
+  if (password) {
+    const check = validateStrongPassword(password);
+    if (!check.valid) return res.status(400).json({ success: false, error: { message: check.reason } });
+  }
   if (db.users.some((u) => u.email === email.toLowerCase())) {
     return res.status(409).json({ success: false, error: { message: 'Email already exists' } });
   }
@@ -814,7 +1097,9 @@ app.post('/api/v1/studios/me/team', authMiddleware, requireRole('studio', 'admin
     studioId: req.auth.studioId,
     email: email.toLowerCase(),
     name,
-    passwordHash: await bcrypt.hash('Welcome@123', 10),
+    passwordHash: await bcrypt.hash(password || generateStrongRandomPassword(), BCRYPT_ROUNDS),
+    tokenVersion: 0,
+    failedLoginAttempts: 0,
     permissions,
     status: 'active',
   };
@@ -824,7 +1109,7 @@ app.post('/api/v1/studios/me/team', authMiddleware, requireRole('studio', 'admin
 });
 
 app.delete('/api/v1/studios/me/team/:memberId', authMiddleware, requireRole('studio', 'admin'), (req, res) => {
-  db.users = db.users.filter((u) => u._id !== req.params.memberId);
+  db.users = db.users.filter((u) => !(u._id === req.params.memberId && u.studioId === req.auth.studioId && u._id !== req.auth.userId));
   saveDb();
   res.json({ success: true });
 });
@@ -871,7 +1156,7 @@ app.post('/api/v1/events', authMiddleware, requireRole('studio', 'admin'), async
     allowGuestUploads: b.allowGuestUploads ?? true,
     subEvents: Array.isArray(b.subEvents) ? b.subEvents.filter(Boolean) : [],
     proofingLimit: Number(b.proofingLimit) || 60,
-    passwordHash: b.password ? await bcrypt.hash(b.password, 10) : undefined,
+    passwordHash: b.password ? await bcrypt.hash(b.password, BCRYPT_ROUNDS) : undefined,
     matchThreshold: 0.35,
     liveEventMode: true,
     status: 'active',
@@ -893,22 +1178,23 @@ app.post('/api/v1/events', authMiddleware, requireRole('studio', 'admin'), async
 });
 
 app.get('/api/v1/events/:id', authMiddleware, (req, res) => {
-  const evt = db.events.find((e) => e._id === req.params.id);
-  if (!evt) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
+  const evt = findOwnedEvent(req, res, req.params.id);
+  if (!evt) return;
   res.json({ success: true, data: evt });
 });
 
 app.patch('/api/v1/events/:id', authMiddleware, (req, res) => {
-  const evt = db.events.find((e) => e._id === req.params.id);
-  if (!evt) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
-  Object.assign(evt, req.body);
+  const evt = findOwnedEvent(req, res, req.params.id);
+  if (!evt) return;
+  const { _id, studioId, stats, passwordHash, ...safeUpdates } = req.body || {};
+  Object.assign(evt, safeUpdates);
   saveDb();
   res.json({ success: true, data: evt });
 });
 
 app.post('/api/v1/events/:id/duplicate', authMiddleware, async (req, res) => {
-  const src = db.events.find((e) => e._id === req.params.id);
-  if (!src) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
+  const src = findOwnedEvent(req, res, req.params.id);
+  if (!src) return;
   const code = `MS-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const copy = { ...src, _id: genId('evt_'), title: `${src.title} (Copy)`, eventCode: code, status: 'draft', stats: { photoCount: 0, processedCount: 0, faceCount: 0, views: 0, uniqueVisitors: 0, downloads: 0, clientSearches: 0 } };
   db.events.unshift(copy);
@@ -917,15 +1203,17 @@ app.post('/api/v1/events/:id/duplicate', authMiddleware, async (req, res) => {
 });
 
 app.delete('/api/v1/events/:id', authMiddleware, (req, res) => {
-  db.events = db.events.filter((e) => e._id !== req.params.id);
-  db.photos = db.photos.filter((p) => p.eventId !== req.params.id);
+  const evt = findOwnedEvent(req, res, req.params.id);
+  if (!evt) return;
+  db.events = db.events.filter((e) => e._id !== evt._id);
+  db.photos = db.photos.filter((p) => p.eventId !== evt._id);
   saveDb();
   res.json({ success: true });
 });
 
 app.post('/api/v1/events/:id/qr', authMiddleware, async (req, res) => {
-  const evt = db.events.find((e) => e._id === req.params.id);
-  if (!evt) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
+  const evt = findOwnedEvent(req, res, req.params.id);
+  if (!evt) return;
   const portalUrl = `https://${req.headers.host}/portal?code=${evt.eventCode}`;
   evt.qrDataUrl = await QRCode.toDataURL(portalUrl);
   saveDb();
@@ -1064,8 +1352,10 @@ async function ingestPhoto(eventId, studioId, buffer, originalName, source = 'st
 }
 
 app.get('/api/v1/events/:eventId/photos', authMiddleware, (req, res) => {
+  const evt = findOwnedEvent(req, res, req.params.eventId);
+  if (!evt) return;
   const { filter = 'all', subEvent } = req.query;
-  let items = db.photos.filter((p) => p.eventId === req.params.eventId);
+  let items = db.photos.filter((p) => p.eventId === evt._id);
   if (subEvent && subEvent !== 'all') items = items.filter((p) => p.subEvent === subEvent);
   if (filter === 'blurry') items = items.filter((p) => p.flags?.blurry);
   if (filter === 'duplicates') items = items.filter((p) => p.flags?.duplicate);
@@ -1078,6 +1368,8 @@ app.get('/api/v1/events/:eventId/photos', authMiddleware, (req, res) => {
 });
 
 app.post('/api/v1/events/:eventId/photos/upload', authMiddleware, uploadMem.array('files', 30), async (req, res) => {
+  const evt = findOwnedEvent(req, res, req.params.eventId);
+  if (!evt) return;
   const files = req.files || [];
   const subEvent = req.body?.subEvent || undefined;
   const created = [];
@@ -1134,13 +1426,15 @@ app.post('/api/v1/events/:eventId/photos/:photoId/enhance', authMiddleware, asyn
 });
 
 app.patch('/api/v1/events/:eventId/photos/bulk', authMiddleware, (req, res) => {
+  const evt = findOwnedEvent(req, res, req.params.eventId);
+  if (!evt) return;
   const { photoIds = [], action } = req.body || {};
   const set = new Set(photoIds);
   if (action === 'delete') {
-    db.photos = db.photos.filter((p) => !set.has(p._id));
+    db.photos = db.photos.filter((p) => !(p.eventId === evt._id && set.has(p._id)));
   } else {
     db.photos.forEach((p) => {
-      if (!set.has(p._id)) return;
+      if (p.eventId !== evt._id || !set.has(p._id)) return;
       if (action === 'hide') p.hidden = true;
       if (action === 'unhide') p.hidden = false;
       if (action === 'feature') p.featured = true;
@@ -1324,7 +1618,7 @@ app.get('/api/v1/portal/slideshow/:eventCode', (req, res) => {
   res.json({ success: true, data: { event: evt, studio, photos } });
 });
 
-app.post('/api/v1/portal/access', async (req, res) => {
+app.post('/api/v1/portal/access', portalAccessLimiter, async (req, res) => {
   const { eventCode, password } = req.body || {};
   const evt = db.events.find((e) => e.eventCode === String(eventCode || '').trim().toUpperCase());
   if (!evt) return res.status(404).json({ success: false, error: { message: 'No event matches that event code' } });
@@ -1341,7 +1635,7 @@ app.post('/api/v1/portal/access', async (req, res) => {
   res.json({ success: true, data: { requiresPassword: false, event: evt, studio: studio ? { name: studio.name, branding: studio.branding } : null } });
 });
 
-app.post('/api/v1/portal/match', uploadMem.array('files', 5), async (req, res) => {
+app.post('/api/v1/portal/match', selfieRateLimiter, uploadMem.array('files', 5), async (req, res) => {
   const { eventId, consentAccepted } = req.body || {};
   if (consentAccepted !== 'true' && consentAccepted !== true) {
     return res.status(400).json({ success: false, error: { message: 'Explicit biometric consent is required' } });
@@ -1445,10 +1739,10 @@ app.post('/api/v1/portal/download', async (req, res) => {
   const { eventId, photoIds = [], resolution = 'hd', hdUnlockToken } = req.body || {};
   const evt = db.events.find((e) => e._id === eventId);
   if (!evt) return res.status(404).end();
-  if (resolution === 'hd' && evt.downloadPolicy?.paidHdEnabled && !hdUnlockToken) {
-    return res.status(403).json({ success: false, error: { message: 'HD download requires unlocking full-resolution access' } });
+  if (resolution === 'hd' && evt.downloadPolicy?.paidHdEnabled && !verifyHdUnlockToken(hdUnlockToken, evt._id)) {
+    return res.status(403).json({ success: false, error: { message: 'Valid paid HD unlock token required for full-resolution access' } });
   }
-  const photos = db.photos.filter((p) => photoIds.includes(p._id));
+  const photos = db.photos.filter((p) => p.eventId === evt._id && !p.hidden && photoIds.includes(p._id));
   if (!photos.length) return res.status(404).json({ success: false, error: { message: 'No downloadable photos found' } });
   evt.stats.downloads += photos.length;
   saveDb();
@@ -1488,14 +1782,16 @@ app.post('/api/v1/portal/share', (req, res) => {
 
 app.get('/api/v1/portal/share/:token', (req, res) => {
   const link = db.shareLinks.find((l) => l.token === req.params.token);
-  if (!link) return res.status(404).json({ success: false, error: { message: 'Shared link expired' } });
+  if (!link || (link.expiresAt && new Date(link.expiresAt) < new Date())) {
+    return res.status(404).json({ success: false, error: { message: 'Shared link expired' } });
+  }
   link.views += 1;
   const event = db.events.find((e) => e._id === link.eventId);
-  const photos = db.photos.filter((p) => link.photoIds.includes(p._id)).map((p) => serializePhoto(p));
+  const photos = db.photos.filter((p) => p.eventId === link.eventId && !p.hidden && link.photoIds.includes(p._id)).map((p) => serializePhoto(p));
   res.json({ success: true, data: { event, photos, views: link.views, expiresAt: link.expiresAt } });
 });
 
-app.post('/api/v1/portal/takedown', (req, res) => {
+app.post('/api/v1/portal/takedown', portalWriteLimiter, (req, res) => {
   const { eventId, photoId, requesterEmail, reason } = req.body || {};
   const evt = db.events.find((e) => e._id === eventId);
   if (!evt) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
@@ -1545,7 +1841,7 @@ app.post('/api/v1/portal/proofing', (req, res) => {
   res.json({ success: true, data: doc });
 });
 
-app.post('/api/v1/portal/unlock-hd', (req, res) => {
+app.post('/api/v1/portal/unlock-hd', portalWriteLimiter, (req, res) => {
   const { eventId, provider = 'mock', guestEmail } = req.body || {};
   const evt = db.events.find((e) => e._id === eventId);
   if (!evt) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
@@ -1570,11 +1866,11 @@ app.post('/api/v1/portal/unlock-hd', (req, res) => {
   saveDb();
   res.status(201).json({
     success: true,
-    data: { hdUnlockToken: `hd_${invoiceNumber}_${crypto.randomBytes(4).toString('hex')}`, payment },
+    data: { hdUnlockToken: signHdUnlockToken(evt._id), payment },
   });
 });
 
-app.post('/api/v1/portal/subscribe-alerts', (req, res) => {
+app.post('/api/v1/portal/subscribe-alerts', portalWriteLimiter, (req, res) => {
   const { eventId, phone, guestName } = req.body || {};
   if (!eventId || !phone) return res.status(400).json({ success: false, error: { message: 'eventId and WhatsApp phone are required' } });
   const evt = db.events.find((e) => e._id === eventId);
@@ -1596,7 +1892,7 @@ app.post('/api/v1/portal/subscribe-alerts', (req, res) => {
   });
 });
 
-app.post('/api/v1/portal/inquire', (req, res) => {
+app.post('/api/v1/portal/inquire', portalWriteLimiter, (req, res) => {
   const { eventId, studioId, name, phone, email, eventType, eventDate, message } = req.body || {};
   if (!name || !phone) return res.status(400).json({ success: false, error: { message: 'Name and phone are required' } });
   let resolvedStudioId = studioId;
@@ -1669,16 +1965,15 @@ app.get('/api/v1/analytics/studio/overview', authMiddleware, requireRole('studio
   });
 });
 
-app.patch('/api/v1/analytics/takedowns/:id', authMiddleware, (req, res) => {
-  const td = db.takedowns.find((t) => t._id === req.params.id);
-  if (td) {
-    td.status = req.body.status;
-    if (req.body.status === 'approved') {
-      const p = db.photos.find((x) => x._id === td.photoId);
-      if (p) p.hidden = true;
-    }
-    saveDb();
+app.patch('/api/v1/analytics/takedowns/:id', authMiddleware, requireRole('studio', 'admin'), (req, res) => {
+  const td = db.takedowns.find((t) => t._id === req.params.id && (req.auth.role === 'admin' || t.studioId === req.auth.studioId));
+  if (!td) return res.status(404).json({ success: false, error: { message: 'Takedown request not found' } });
+  td.status = req.body.status;
+  if (req.body.status === 'approved') {
+    const p = db.photos.find((x) => x._id === td.photoId && x.studioId === td.studioId);
+    if (p) p.hidden = true;
   }
+  saveDb();
   res.json({ success: true, data: td });
 });
 
@@ -1716,7 +2011,7 @@ app.post('/api/v1/billing/checkout', authMiddleware, (req, res) => {
 });
 
 app.get('/api/v1/billing/invoices/:paymentId/pdf', authMiddleware, (req, res) => {
-  const pay = db.payments.find((p) => p._id === req.params.paymentId);
+  const pay = db.payments.find((p) => p._id === req.params.paymentId && (req.auth.role === 'admin' || p.studioId === req.auth.studioId));
   if (!pay) return res.status(404).end();
   const doc = new PDFDocument({ size: 'A4', margin: 50 });
   res.setHeader('Content-Type', 'application/pdf');
@@ -1757,10 +2052,13 @@ app.patch('/api/v1/events/:eventId/albums/proofing/:proofingId', authMiddleware,
 
 // Notifications
 app.get('/api/v1/notifications', authMiddleware, (req, res) => {
-  res.json({ success: true, data: db.notifications });
+  const list = req.auth.role === 'admin' ? db.notifications : db.notifications.filter((n) => n.studioId === req.auth.studioId);
+  res.json({ success: true, data: list });
 });
-app.post('/api/v1/notifications/mark-all-read', authMiddleware, (_req, res) => {
-  db.notifications.forEach((n) => (n.read = true));
+app.post('/api/v1/notifications/mark-all-read', authMiddleware, (req, res) => {
+  db.notifications.forEach((n) => {
+    if (req.auth.role === 'admin' || n.studioId === req.auth.studioId) n.read = true;
+  });
   saveDb();
   res.json({ success: true });
 });
@@ -1790,8 +2088,14 @@ app.patch('/api/v1/admin/studios/:id/status', authMiddleware, requireRole('admin
 });
 app.post('/api/v1/admin/studios/:id/impersonate', authMiddleware, requireRole('admin'), (req, res) => {
   const studio = db.studios.find((x) => x._id === req.params.id);
+  if (!studio) return res.status(404).json({ success: false, error: { message: 'Studio not found' } });
   const user = db.users.find((u) => u._id === studio.ownerId);
-  const token = jwt.sign({ userId: user._id, uid: user.uid, role: 'studio', studioId: studio._id, impersonatedBy: req.auth.userId }, JWT_SECRET, { expiresIn: '7d' });
+  if (!user) return res.status(404).json({ success: false, error: { message: 'Studio owner not found' } });
+  const token = jwt.sign(
+    { userId: user._id, uid: user.uid, role: 'studio', studioId: studio._id, impersonatedBy: req.auth.userId, tokenVersion: user.tokenVersion ?? 0 },
+    JWT_SECRET,
+    { expiresIn: '2h' },
+  );
   res.json({ success: true, data: { token, studio, user: cleanUser(user) } });
 });
 app.get('/api/v1/admin/plans', authMiddleware, requireRole('admin'), (_req, res) => res.json({ success: true, data: db.plans }));

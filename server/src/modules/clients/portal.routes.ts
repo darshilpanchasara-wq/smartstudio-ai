@@ -18,11 +18,16 @@ import { Payment } from '../payments/payment.model';
 import { sendWhatsAppMessage } from '../notifications/notification.service';
 import { storage } from '../../config/storage';
 import { callAiMatch } from '../../services/aiClient';
-import { hashIp } from '../../utils/crypto';
+import { hashIp, signHdUnlockToken, verifyHdUnlockToken } from '../../utils/crypto';
 import { generateToken } from '../../utils/ids';
 import { streamPhotosZip } from '../../utils/zip';
 import { ingestPhotoBuffer, serializePhoto } from '../photos/photo.service';
-import { selfieMatchLimiter, verifyCaptchaHeader } from '../../middleware/rateLimit';
+import {
+  portalAccessLimiter,
+  portalMutationLimiter,
+  selfieMatchLimiter,
+  verifyCaptchaHeader,
+} from '../../middleware/rateLimit';
 import { optionalAuth } from '../../middleware/auth';
 import { emitStudioNotification } from '../../sockets';
 import { env } from '../../config/env';
@@ -121,7 +126,7 @@ portalRouter.get('/showcase', async (_req: Request, res: Response, next: NextFun
 /**
  * 1. Enter event code + optional password
  */
-portalRouter.post('/access', async (req: Request, res: Response, next: NextFunction) => {
+portalRouter.post('/access', portalAccessLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { eventCode, password, deviceToken } = req.body as {
       eventCode?: string;
@@ -550,8 +555,12 @@ portalRouter.post('/download', async (req: Request, res: Response, next: NextFun
     }
 
     const resChoice = resolution || 'hd';
-    if (resChoice === 'hd' && event.downloadPolicy.paidHdEnabled && !hdUnlockToken) {
-      throw new ForbiddenError('HD download requires unlocking full-resolution access');
+    if (
+      resChoice === 'hd' &&
+      event.downloadPolicy.paidHdEnabled &&
+      !verifyHdUnlockToken(hdUnlockToken, String(event._id))
+    ) {
+      throw new ForbiddenError('Valid paid HD unlock token required for full-resolution access');
     }
     const photos = await Photo.find({
       _id: { $in: photoIds },
@@ -673,7 +682,7 @@ portalRouter.get('/share/:token', async (req: Request, res: Response, next: Next
 /**
  * 7. Takedown / "Remove my photo" (Right to Erasure)
  */
-portalRouter.post('/takedown', async (req: Request, res: Response, next: NextFunction) => {
+portalRouter.post('/takedown', portalMutationLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { eventId, photoId, requesterName, requesterEmail, reason } = req.body;
     if (!eventId || !photoId || !reason) {
@@ -779,7 +788,7 @@ portalRouter.post('/proofing', async (req: Request, res: Response, next: NextFun
 /**
  * 9. Guest Pay-to-Unlock HD Gallery Checkout
  */
-portalRouter.post('/unlock-hd', async (req: Request, res: Response, next: NextFunction) => {
+portalRouter.post('/unlock-hd', portalMutationLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { eventId, provider, guestEmail } = req.body as {
       eventId: string;
@@ -808,7 +817,7 @@ portalRouter.post('/unlock-hd', async (req: Request, res: Response, next: NextFu
     res.status(201).json({
       success: true,
       data: {
-        hdUnlockToken: `hd_${payment.invoiceNumber}_${generateToken(6)}`,
+        hdUnlockToken: signHdUnlockToken(String(event._id)),
         payment,
       },
     });
@@ -820,7 +829,7 @@ portalRouter.post('/unlock-hd', async (req: Request, res: Response, next: NextFu
 /**
  * 10. WhatsApp Live Photo Alerts Subscription
  */
-portalRouter.post('/subscribe-alerts', async (req: Request, res: Response, next: NextFunction) => {
+portalRouter.post('/subscribe-alerts', portalMutationLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { eventId, phone, guestName } = req.body as {
       eventId: string;
@@ -851,7 +860,7 @@ portalRouter.post('/subscribe-alerts', async (req: Request, res: Response, next:
 /**
  * 11. Book Studio Lead Capture Inquiry
  */
-portalRouter.post('/inquire', async (req: Request, res: Response, next: NextFunction) => {
+portalRouter.post('/inquire', portalMutationLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { eventId, studioId, name, phone, email, eventType, eventDate, message } = req.body;
     if (!name || !phone) throw new ValidationError('Name and phone are required');
