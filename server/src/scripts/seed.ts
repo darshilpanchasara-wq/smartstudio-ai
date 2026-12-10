@@ -190,7 +190,7 @@ export async function ensureBaselineSeed(): Promise<void> {
     ownerUid: studioOwner.uid,
     ownerId: studioOwner._id,
     email: 'studio@murlidharstudio.in',
-    phone: '+91 98250 11223',
+    phone: '+91 98795 98568',
     city: 'Ahmedabad',
     branding: {
       primaryColor: '#111827',

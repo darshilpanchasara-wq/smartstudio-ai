@@ -58,16 +58,19 @@ portalRouter.get('/showcase', async (_req: Request, res: Response, next: NextFun
     const eventMap = new Map(events.map((e: any) => [String(e._id), e]));
     const eventIds = events.map((e) => e._id);
 
-    const photos = await Photo.find({
-      eventId: { $in: eventIds },
-      hidden: false,
-      processingStatus: 'done',
-      'flags.blurry': { $ne: true },
-      'flags.duplicate': { $ne: true },
-    })
-      .sort({ featured: -1, likesCount: -1, createdAt: -1 })
-      .limit(12)
-      .lean();
+    const [primaryStudio, photos] = await Promise.all([
+      Studio.findOne({ status: 'active' }).select('name phone').lean(),
+      Photo.find({
+        eventId: { $in: eventIds },
+        hidden: false,
+        processingStatus: 'done',
+        'flags.blurry': { $ne: true },
+        'flags.duplicate': { $ne: true },
+      })
+        .sort({ featured: -1, likesCount: -1, createdAt: -1 })
+        .limit(12)
+        .lean(),
+    ]);
 
     const slides = photos.map((p: any) => {
       const evt: any = eventMap.get(String(p.eventId));
@@ -103,6 +106,11 @@ portalRouter.get('/showcase', async (_req: Request, res: Response, next: NextFun
           photoCount: e.stats?.photoCount || 0,
         })),
         slides,
+        studioContact: {
+          name: primaryStudio?.name || 'MURLIDHAR STUDIO',
+          ownerName: 'PARMAR GIRISHBHAI',
+          phone: primaryStudio?.phone || '+91 98795 98568',
+        },
       },
     });
   } catch (err) {

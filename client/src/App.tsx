@@ -10,6 +10,7 @@ import { AuthPage } from './pages/AuthPage';
 import { ShareGalleryPage } from './pages/ShareGalleryPage';
 import { LiveSlideshowPage } from './pages/LiveSlideshowPage';
 import { NotFoundPage, PrivacyPage, TermsPage } from './pages/LegalPages';
+import { WhatsAppBotWidget } from './components/ui/WhatsAppBotWidget';
 
 import { StudioDashboardPage } from './features/studio/StudioDashboardPage';
 import { EventsPage } from './features/studio/EventsPage';
@@ -145,6 +146,7 @@ export function App() {
 
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          <WhatsAppBotWidget />
         </BrowserRouter>
       </ToastProvider>
     </QueryClientProvider>

@@ -37,6 +37,7 @@ export function SettingsPage() {
   });
 
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('+91 98795 98568');
   const [city, setCity] = useState('');
   const [watermarkText, setWatermarkText] = useState('');
   const [watermarkEnabled, setWatermarkEnabled] = useState(true);
@@ -49,6 +50,7 @@ export function SettingsPage() {
   useEffect(() => {
     if (studio) {
       setName(studio.name || '');
+      setPhone(studio.phone || '+91 98795 98568');
       setCity(studio.city || '');
       setWatermarkText(studio.branding?.watermarkText || '');
       setWatermarkEnabled(studio.branding?.watermarkEnabled ?? true);
@@ -61,6 +63,7 @@ export function SettingsPage() {
     mutationFn: () =>
       api.patch('/studios/me', {
         name,
+        phone,
         city,
         branding: { watermarkText, watermarkEnabled },
         settings: { defaultMatchThreshold: Number(threshold), retentionDays: Number(retentionDays) },
@@ -104,6 +107,12 @@ export function SettingsPage() {
         <Card className="p-6 space-y-4">
           <h2 className="font-display text-base font-semibold">Studio Profile &amp; Branding</h2>
           <Input label="Studio Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input
+            label="WhatsApp Bot & Studio Phone"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+91 98795 98568"
+          />
           <Input label="City" value={city} onChange={(e) => setCity(e.target.value)} />
           <Input
             label="Watermark Text"

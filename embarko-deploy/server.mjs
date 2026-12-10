@@ -208,6 +208,9 @@ async function initDbAndSeed() {
           createdAt: new Date().toISOString(),
         });
       }
+      if (db.studios?.[0] && (!db.studios[0].phone || db.studios[0].phone === '+91 98250 11223')) {
+        db.studios[0].phone = '+91 98795 98568';
+      }
       saveDb();
       return;
     } catch {
@@ -323,7 +326,7 @@ async function initDbAndSeed() {
       ownerUid: 'studio_seed_01',
       ownerId,
       email: 'studio@murlidharstudio.in',
-      phone: '+91 98250 11223',
+      phone: '+91 98795 98568',
       city: 'Ahmedabad',
       branding: {
         primaryColor: '#111827',
@@ -787,6 +790,7 @@ app.patch('/api/v1/studios/me', authMiddleware, requireRole('studio', 'admin'), 
   const studio = db.studios.find((s) => s._id === req.auth.studioId);
   if (!studio) return res.status(404).json({ success: false, error: { message: 'Studio not found' } });
   if (req.body.name) studio.name = req.body.name;
+  if (req.body.phone !== undefined) studio.phone = req.body.phone;
   if (req.body.city !== undefined) studio.city = req.body.city;
   if (req.body.branding) studio.branding = { ...studio.branding, ...req.body.branding };
   if (req.body.settings) studio.settings = { ...studio.settings, ...req.body.settings };
@@ -1303,6 +1307,11 @@ app.get('/api/v1/portal/showcase', (_req, res) => {
         photoCount: e.stats?.photoCount || 0,
       })),
       slides,
+      studioContact: {
+        name: db.studios?.[0]?.name || 'MURLIDHAR STUDIO',
+        ownerName: 'PARMAR GIRISHBHAI',
+        phone: db.studios?.[0]?.phone || '+91 98795 98568',
+      },
     },
   });
 });

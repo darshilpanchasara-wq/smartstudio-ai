@@ -505,8 +505,16 @@ export function LandingPage() {
 
       <footer className="border-t border-borderbrand dark:border-slate-800 bg-white dark:bg-slate-900 py-8">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slatebrand">
-          <p>© {new Date().getFullYear()} SmartStudio AI — Every Memory, Automatically Found.</p>
-          <div className="flex items-center gap-5">
+          <p>© {new Date().getFullYear()} MURLIDHAR STUDIO • SmartStudio AI — Every Memory, Automatically Found.</p>
+          <div className="flex flex-wrap items-center gap-5">
+            <a
+              href="https://wa.me/919879598568"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+            >
+              WhatsApp: +91 98795 98568
+            </a>
             <Link to="/privacy" className="hover:text-navy dark:hover:text-white">
               Privacy Policy
             </Link>
