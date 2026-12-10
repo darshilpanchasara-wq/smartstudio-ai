@@ -1,0 +1,25 @@
+{
+  "name": "smartstudio-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SmartStudio AI — Every Memory, Automatically Found. Multi-tenant AI photography management SaaS.",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client,ai -c blue,magenta,green \"npm --workspace=server run dev\" \"npm --workspace=client run dev\" \"npm run dev:ai\"",
+    "dev:server": "npm --workspace=server run dev",
+    "dev:client": "npm --workspace=client run dev",
+    "dev:ai": "cd ai-service && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload",
+    "build": "npm --workspace=server run build && npm --workspace=client run build",
+    "lint": "npm --workspace=server run lint && npm --workspace=client run lint",
+    "format": "prettier --write \"client/src/**/*.{ts,tsx,css}\" \"server/src/**/*.ts\"",
+    "test": "npm --workspace=server test && npm --workspace=client test",
+    "seed": "npm --workspace=server run seed"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.4.2"
+  }
+}

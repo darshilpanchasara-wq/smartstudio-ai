@@ -1,0 +1,103 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: smartstudio-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: smartstudio-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: smartstudio-ai-service
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - AI_INTERNAL_SECRET=${AI_INTERNAL_SECRET:-dev-ai-internal-secret-change-me}
+      - AI_MODEL_VERSION=${AI_MODEL_VERSION:-insightface-buffalo_l-v1}
+      - AI_DEFAULT_MATCH_THRESHOLD=${AI_DEFAULT_MATCH_THRESHOLD:-0.40}
+      - AI_STORAGE_DIR=/app/ai_data
+    volumes:
+      - ai_data:/app/ai_data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: smartstudio-server
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - CLIENT_URL=${CLIENT_URL:-http://localhost:5173}
+      - SERVER_URL=${SERVER_URL:-http://localhost:5000}
+      - MONGODB_URI=mongodb://mongo:27017/smartstudio_ai
+      - DEV_IN_MEMORY_DB=false
+      - REDIS_URL=redis://redis:6379
+      - DEV_IN_MEMORY_QUEUE=false
+      - AI_SERVICE_URL=http://ai-service:8000
+      - AI_INTERNAL_SECRET=${AI_INTERNAL_SECRET:-dev-ai-internal-secret-change-me}
+      - JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-min-32-chars-change-in-production}
+      - EMBEDDING_ENCRYPTION_KEY=${EMBEDDING_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      - SIGNED_URL_SECRET=${SIGNED_URL_SECRET:-dev-signed-url-secret-change-in-production}
+      - STORAGE_PROVIDER=${STORAGE_PROVIDER:-local}
+      - LOCAL_STORAGE_DIR=/app/storage
+    volumes:
+      - storage_data:/app/storage
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=${VITE_API_URL:-http://localhost:5000/api/v1}
+        - VITE_SOCKET_URL=${VITE_SOCKET_URL:-http://localhost:5000}
+    container_name: smartstudio-client
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - server
+
+volumes:
+  mongo_data:
+  redis_data:
+  ai_data:
+  storage_data:

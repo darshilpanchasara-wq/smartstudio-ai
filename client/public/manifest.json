@@ -1,0 +1,16 @@
+{
+  "name": "SmartStudio AI",
+  "short_name": "SmartStudio",
+  "description": "Every Memory, Automatically Found. AI-powered event photo discovery.",
+  "start_url": "/portal",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#7456F1",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+openapi: 3.0.3
+info:
+  title: SmartStudio AI API
+  version: 1.0.0
+  description: Multi-tenant SaaS for AI-powered photography management and selfie gallery matching.
+servers:
+  - url: http://localhost:5000/api/v1
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: Service status
+  /auth/login:
+    post:
+      summary: Email and password authentication
+      responses:
+        '200':
+          description: JWT session and user profile
+  /events:
+    get:
+      summary: List studio events
+      responses:
+        '200':
+          description: Array of events
+    post:
+      summary: Create new event
+      responses:
+        '201':
+          description: Created event with eventCode & QR
+  /portal/access:
+    post:
+      summary: Verify event code and password
+      responses:
+        '200':
+          description: Event metadata
+  /portal/match:
+    post:
+      summary: Match guest selfie(s) against event FAISS index
+      responses:
+        '200':
+          description: Matched photo list with confidence scores

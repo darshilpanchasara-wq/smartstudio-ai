@@ -1,0 +1,31 @@
+{
+  "brand": "SmartStudio AI",
+  "tagline": "Every Memory, Automatically Found.",
+  "portal": {
+    "step1Title": "Enter Your Event Code",
+    "step1Subtitle": "Enter the code shared by your photographer or scan the event QR code.",
+    "eventCodeLabel": "Event Code",
+    "eventCodePlaceholder": "e.g. AARAV26",
+    "scanQr": "Scan QR Code",
+    "continueBtn": "Continue to Selfie Search",
+    "step2Title": "Find Your Photos Instantly",
+    "step2Subtitle": "Upload a selfie and let AI discover all your event memories.",
+    "dragDropSelfie": "Drag & drop your selfie here, or browse",
+    "useCamera": "Use Live Camera",
+    "addFriendSelfie": "Add Friend / Family Selfie",
+    "consentLabel": "I consent to temporary biometric face matching. My selfie and embedding are deleted immediately after search.",
+    "findMyPhotos": "Find My Photos",
+    "scanning": "Finding your memories...",
+    "foundPrefix": "We found",
+    "foundSuffix": "photos featuring you!",
+    "filters": {
+      "all": "All Photos",
+      "together": "Photos Together",
+      "group": "Group Shots",
+      "solo": "Solo Portraits",
+      "favourites": "Favourites"
+    },
+    "downloadAll": "Download All",
+    "browseAll": "Browse Full Event Gallery"
+  }
+}
