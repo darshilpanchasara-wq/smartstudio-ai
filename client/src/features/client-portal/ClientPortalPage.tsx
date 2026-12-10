@@ -17,11 +17,14 @@ import {
   ZoomIn,
   ChevronLeft,
   ChevronRight,
-  Users,
   Check,
   LayoutGrid,
   Columns3,
   Plus,
+  BookHeart,
+  BellRing,
+  Sparkles,
+  Lock,
 } from 'lucide-react';
 import { PortalHeader } from '../../components/layout/PortalHeader';
 import { Button, Card, Badge, Input, Modal } from '../../components/ui/Primitives';
@@ -87,6 +90,29 @@ export function ClientPortalPage() {
   const [guestFiles, setGuestFiles] = useState<File[]>([]);
   const [guestUploading, setGuestUploading] = useState(false);
 
+  // Sub-event filter, Couple Proofing, Paid HD Unlock, WhatsApp Alerts, Studio Inquiry
+  const [activeSubEvent, setActiveSubEvent] = useState('all');
+  const [proofingMode, setProofingMode] = useState(false);
+  const [proofingItems, setProofingItems] = useState<Record<string, string>>({});
+  const [proofingOpen, setProofingOpen] = useState(false);
+  const [proofingName, setProofingName] = useState('');
+  const [proofingEmail, setProofingEmail] = useState('');
+
+  const [hdUnlockToken, setHdUnlockToken] = useState('');
+  const [hdPayOpen, setHdPayOpen] = useState(false);
+  const [hdPendingIds, setHdPendingIds] = useState<string[]>([]);
+
+  const [waOpen, setWaOpen] = useState(false);
+  const [waPhone, setWaPhone] = useState('');
+  const [waName, setWaName] = useState('');
+
+  const [inquireOpen, setInquireOpen] = useState(false);
+  const [inqName, setInqName] = useState('');
+  const [inqPhone, setInqPhone] = useState('');
+  const [inqType, setInqType] = useState('Wedding');
+  const [inqDate, setInqDate] = useState('');
+  const [inqMsg, setInqMsg] = useState('');
+
   // Auto-join live event Socket.IO room when in Step 3
   useEffect(() => {
     if (!event?._id) return;
@@ -131,7 +157,9 @@ export function ClientPortalPage() {
       setEvent(res.data.data.event);
       setStudioBranding(res.data.data.studio);
       setStep(2);
-      // Load offline/server favourites
+      // Load offline/server favourites + saved HD token + proofing draft
+      const savedHd = localStorage.getItem(`ss_hd_${res.data.data.event._id}`);
+      if (savedHd) setHdUnlockToken(savedHd);
       const favRes = await api.get(`/portal/favourites/${res.data.data.event._id}`, {
         params: { deviceToken },
       });
@@ -313,12 +341,18 @@ export function ClientPortalPage() {
     });
   };
 
-  const downloadZip = async (ids: string[]) => {
+  const downloadZip = async (ids: string[], overrideHdToken?: string) => {
     if (!event || ids.length === 0) return;
+    const tokenToUse = overrideHdToken ?? hdUnlockToken;
+    if (resolution === 'hd' && event.downloadPolicy?.paidHdEnabled && !tokenToUse) {
+      setHdPendingIds(ids);
+      setHdPayOpen(true);
+      return;
+    }
     try {
       const res = await api.post(
         '/portal/download',
-        { eventId: event._id, photoIds: ids, resolution, deviceToken },
+        { eventId: event._id, photoIds: ids, resolution, deviceToken, hdUnlockToken: tokenToUse || undefined },
         { responseType: 'blob' },
       );
       const url = URL.createObjectURL(res.data);
@@ -330,6 +364,78 @@ export function ClientPortalPage() {
       toast({ title: `Downloading ${ids.length} photo(s) (${resolution.toUpperCase()})` });
     } catch (err) {
       toast({ title: 'Download failed', description: (err as Error).message, variant: 'error' });
+    }
+  };
+
+  const unlockHdGallery = async () => {
+    if (!event) return;
+    try {
+      const res = await api.post('/portal/unlock-hd', { eventId: event._id, provider: 'mock' });
+      const tok = res.data.data.hdUnlockToken;
+      setHdUnlockToken(tok);
+      localStorage.setItem(`ss_hd_${event._id}`, tok);
+      setHdPayOpen(false);
+      toast({ title: 'HD Gallery Unlocked!', description: 'Starting your full-resolution download.' });
+      if (hdPendingIds.length > 0) {
+        await downloadZip(hdPendingIds, tok);
+      }
+    } catch (err) {
+      toast({ title: 'Payment failed', description: (err as Error).message, variant: 'error' });
+    }
+  };
+
+  const submitProofing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!event) return;
+    const items = Object.entries(proofingItems).map(([photoId, note]) => ({ photoId, note }));
+    if (items.length === 0) return;
+    try {
+      await api.post('/portal/proofing', {
+        eventId: event._id,
+        deviceToken,
+        clientName: proofingName || 'Couple Selection',
+        clientEmail: proofingEmail,
+        items,
+        status: 'submitted',
+      });
+      toast({ title: `Submitted ${items.length} photos for print album!` });
+      setProofingOpen(false);
+      setProofingMode(false);
+    } catch (err) {
+      toast({ title: 'Submission failed', description: (err as Error).message, variant: 'error' });
+    }
+  };
+
+  const submitWhatsAppAlert = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!event) return;
+    try {
+      await api.post('/portal/subscribe-alerts', { eventId: event._id, phone: waPhone, guestName: waName });
+      toast({ title: 'WhatsApp Live Alerts Enabled', description: 'You will receive new photo alerts automatically.' });
+      setWaOpen(false);
+    } catch (err) {
+      toast({ title: 'Subscription failed', description: (err as Error).message, variant: 'error' });
+    }
+  };
+
+  const submitStudioInquiry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.post('/portal/inquire', {
+        eventId: event?._id,
+        name: inqName,
+        phone: inqPhone,
+        eventType: inqType,
+        eventDate: inqDate,
+        message: inqMsg,
+      });
+      toast({ title: 'Inquiry Sent!', description: `${studioBranding?.name || 'MURLIDHAR STUDIO'} will contact you shortly.` });
+      setInquireOpen(false);
+      setInqName('');
+      setInqPhone('');
+      setInqMsg('');
+    } catch (err) {
+      toast({ title: 'Could not send inquiry', description: (err as Error).message, variant: 'error' });
     }
   };
 
@@ -383,6 +489,7 @@ export function ClientPortalPage() {
 
   const basePhotos = browseMode === 'matched' ? matchedPhotos : allPhotos;
   const visiblePhotos = basePhotos.filter((p) => {
+    if (activeSubEvent !== 'all' && p.subEvent !== activeSubEvent) return false;
     if (filter === 'together') return togetherIds.includes(p._id);
     if (filter === 'group') return p.faceCount >= 2;
     if (filter === 'solo') return p.faceCount === 1;
@@ -631,6 +738,24 @@ export function ClientPortalPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setWaOpen(true)}>
+                    <BellRing className="w-3.5 h-3.5" /> WhatsApp Alerts
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={proofingMode ? 'secondary' : 'outline'}
+                    onClick={() => setProofingMode((m) => !m)}
+                  >
+                    <BookHeart className="w-3.5 h-3.5" />{' '}
+                    {proofingMode
+                      ? `Album Picks (${Object.keys(proofingItems).length})`
+                      : 'Album Proofing'}
+                  </Button>
+                  {proofingMode && Object.keys(proofingItems).length > 0 && (
+                    <Button size="sm" onClick={() => setProofingOpen(true)}>
+                      Submit Picks
+                    </Button>
+                  )}
                   <select
                     value={resolution}
                     onChange={(e) => setResolution(e.target.value as 'hd' | 'web')}
@@ -663,6 +788,26 @@ export function ClientPortalPage() {
                   </Button>
                 </div>
               </Card>
+
+              {/* Multi-day Sub-Event Function Tabs */}
+              {(event.subEvents?.length || 0) > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-slatebrand">Ceremony:</span>
+                  {['all', ...(event.subEvents || [])].map((se) => (
+                    <button
+                      key={se}
+                      onClick={() => setActiveSubEvent(se)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                        activeSubEvent === se
+                          ? 'bg-violet-500 text-white'
+                          : 'bg-white dark:bg-slate-900 border border-borderbrand dark:border-slate-700 text-slatebrand'
+                      }`}
+                    >
+                      {se === 'all' ? 'All Functions' : se}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Toolbar: Filters & Layout */}
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -803,10 +948,57 @@ export function ClientPortalPage() {
                           <Flag className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                      {proofingMode && (
+                        <div className="px-3 pb-3 pt-1 border-t border-borderbrand dark:border-slate-800 space-y-2">
+                          <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={photo._id in proofingItems}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setProofingItems((prev) => ({ ...prev, [photo._id]: '' }));
+                                } else {
+                                  setProofingItems((prev) => {
+                                    const copy = { ...prev };
+                                    delete copy[photo._id];
+                                    return copy;
+                                  });
+                                }
+                              }}
+                            />
+                            Include in Print Album
+                          </label>
+                          {photo._id in proofingItems && (
+                            <input
+                              value={proofingItems[photo._id]}
+                              onChange={(e) =>
+                                setProofingItems((prev) => ({ ...prev, [photo._id]: e.target.value }))
+                              }
+                              placeholder="Retouching note (optional)..."
+                              className="w-full rounded-lg border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 px-2.5 py-1 text-[11px]"
+                            />
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
+
+              {/* Book Studio Lead Capture Banner */}
+              <Card className="p-6 bg-navy text-white flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-violet-300 font-semibold flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" /> Photography by {studioBranding?.name || 'MURLIDHAR STUDIO'}
+                  </p>
+                  <h2 className="font-display text-lg font-bold mt-1">
+                    Planning a wedding, reception, or corporate gala?
+                  </h2>
+                </div>
+                <Button onClick={() => setInquireOpen(true)}>
+                  Book {studioBranding?.name || 'MURLIDHAR STUDIO'}
+                </Button>
+              </Card>
             </motion.div>
           )}
         </AnimatePresence>
@@ -972,6 +1164,126 @@ export function ClientPortalPage() {
           />
           <Button type="submit" loading={guestUploading} disabled={guestFiles.length === 0} className="w-full">
             Upload {guestFiles.length} Photo(s)
+          </Button>
+        </form>
+      </Modal>
+
+      {/* Couple Album Proofing Submission Modal */}
+      <Modal open={proofingOpen} onClose={() => setProofingOpen(false)} title="Submit Print Album Selection">
+        <form onSubmit={submitProofing} className="space-y-4">
+          <p className="text-xs text-slatebrand">
+            Submitting {Object.keys(proofingItems).length} selected photographs (limit:{' '}
+            {event?.proofingLimit || 60}) with your retouching notes directly to{' '}
+            {studioBranding?.name || 'MURLIDHAR STUDIO'}.
+          </p>
+          <Input
+            label="Your Names"
+            value={proofingName}
+            onChange={(e) => setProofingName(e.target.value)}
+            placeholder="Aarav & Meera"
+            required
+          />
+          <Input
+            label="Email (optional)"
+            type="email"
+            value={proofingEmail}
+            onChange={(e) => setProofingEmail(e.target.value)}
+            placeholder="couple@example.com"
+          />
+          <Button type="submit" className="w-full">
+            Submit Final Album Selection
+          </Button>
+        </form>
+      </Modal>
+
+      {/* Guest Pay-to-Unlock HD Checkout Modal */}
+      <Modal open={hdPayOpen} onClose={() => setHdPayOpen(false)} title="Unlock Full-Resolution HD">
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl bg-lavender/60 border border-violet-200 flex items-center gap-3">
+            <Lock className="w-5 h-5 text-violet-600 shrink-0" />
+            <div className="text-xs">
+              <p className="font-semibold text-navy">
+                Unwatermarked HD Gallery Access — ₹{event?.downloadPolicy?.hdPriceInr || 99}
+              </p>
+              <p className="text-slatebrand mt-0.5">
+                Web previews remain free. Unlock once to download all your matched photos in original print resolution.
+              </p>
+            </div>
+          </div>
+          <Button className="w-full" onClick={unlockHdGallery}>
+            Pay ₹{event?.downloadPolicy?.hdPriceInr || 99} &amp; Download HD (Test Mode)
+          </Button>
+        </div>
+      </Modal>
+
+      {/* WhatsApp Live Photo Alerts Modal */}
+      <Modal open={waOpen} onClose={() => setWaOpen(false)} title="WhatsApp Live Photo Alerts">
+        <form onSubmit={submitWhatsAppAlert} className="space-y-4">
+          <p className="text-xs text-slatebrand">
+            Receive an instant WhatsApp notification whenever new photos are uploaded to this event.
+          </p>
+          <Input
+            label="Your Name"
+            value={waName}
+            onChange={(e) => setWaName(e.target.value)}
+            placeholder="Rohan Shah"
+          />
+          <Input
+            label="WhatsApp Number"
+            value={waPhone}
+            onChange={(e) => setWaPhone(e.target.value)}
+            placeholder="+91 98250 12345"
+            required
+          />
+          <Button type="submit" className="w-full">
+            Subscribe for Live Alerts
+          </Button>
+        </form>
+      </Modal>
+
+      {/* Book Studio Inquiry Modal */}
+      <Modal
+        open={inquireOpen}
+        onClose={() => setInquireOpen(false)}
+        title={`Book ${studioBranding?.name || 'MURLIDHAR STUDIO'}`}
+      >
+        <form onSubmit={submitStudioInquiry} className="space-y-4">
+          <Input
+            label="Your Name"
+            value={inqName}
+            onChange={(e) => setInqName(e.target.value)}
+            placeholder="Karan Joshi"
+            required
+          />
+          <Input
+            label="Phone / WhatsApp"
+            value={inqPhone}
+            onChange={(e) => setInqPhone(e.target.value)}
+            placeholder="+91 98795 44110"
+            required
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Event Type"
+              value={inqType}
+              onChange={(e) => setInqType(e.target.value)}
+              placeholder="Wedding"
+            />
+            <Input
+              label="Event Date"
+              type="date"
+              value={inqDate}
+              onChange={(e) => setInqDate(e.target.value)}
+            />
+          </div>
+          <Input
+            label="Message / Venue"
+            value={inqMsg}
+            onChange={(e) => setInqMsg(e.target.value)}
+            placeholder="3-day destination wedding in Udaipur"
+          />
+          <Button type="submit" className="w-full">
+            Send Booking Inquiry
           </Button>
         </form>
       </Modal>

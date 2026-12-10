@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import {
+  applyPermanentEnhancement,
   bulkUpdatePhotos,
   handleChunkUpload,
   ingestPhotoBuffer,
@@ -29,6 +30,7 @@ export async function uploadPhotosHandler(req: Request, res: Response, next: Nex
         buffer: file.buffer,
         originalName: file.originalname,
         mimeType: file.mimetype,
+        subEvent: req.body?.subEvent ? String(req.body.subEvent) : undefined,
       });
       uploaded.push(photo);
     }
@@ -106,6 +108,19 @@ export async function bulkPhotosHandler(req: Request, res: Response, next: NextF
 export async function reindexEventHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await reindexEventFaces(req.auth!.studioId!, String(req.params.eventId));
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function enhancePhotoHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await applyPermanentEnhancement(
+      req.auth!.studioId!,
+      String(req.params.eventId),
+      String(req.params.photoId),
+    );
     res.json({ success: true, data });
   } catch (err) {
     next(err);

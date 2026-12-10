@@ -36,6 +36,7 @@ export async function ingestPhotoBuffer(params: {
   originalName: string;
   mimeType: string;
   source?: 'studio' | 'guest';
+  subEvent?: string;
   uploadedByName?: string;
 }) {
   const studio = await Studio.findById(params.studioId);
@@ -73,6 +74,7 @@ export async function ingestPhotoBuffer(params: {
     width: variants.width,
     height: variants.height,
     source: params.source || 'studio',
+    subEvent: params.subEvent,
     uploadedByName: params.uploadedByName,
     processingStatus: 'queued',
   });
@@ -289,4 +291,50 @@ export async function reindexEventFaces(studioId: string, eventId: string) {
   }));
 
   return callAiReindex(eventId, payload);
+}
+
+export async function applyPermanentEnhancement(
+  studioId: string,
+  eventId: string,
+  photoId: string,
+) {
+  const [studio, photo] = await Promise.all([
+    Studio.findById(studioId),
+    Photo.findOne({ _id: photoId, eventId, studioId }),
+  ]);
+  if (!photo) throw new NotFoundError('Photo not found');
+
+  const sharpMod = (await import('sharp')).default;
+  const origBuf = await storage.getBuffer(photo.storageKey);
+  const brightness = Math.max(0.6, Math.min(1.6, 1 + (photo.enhancement?.brightnessDelta || 0.14)));
+  const contrast = Math.max(0.8, Math.min(1.5, photo.enhancement?.contrastMultiplier || 1.15));
+
+  const enhancedBuf = await sharpMod(origBuf)
+    .modulate({ brightness })
+    .linear(contrast, -(128 * (contrast - 1)))
+    .jpeg({ quality: 92 })
+    .toBuffer();
+
+  const variants = await generateImageVariants(enhancedBuf, {
+    watermarkEnabled: studio?.branding.watermarkEnabled ?? true,
+    watermarkText: studio?.branding.watermarkText || studio?.name || 'MURLIDHAR STUDIO',
+    watermarkOpacity: studio?.branding.watermarkOpacity ?? 0.35,
+  });
+
+  await Promise.all([
+    storage.putObject(photo.storageKey, variants.original, 'image/jpeg'),
+    storage.putObject(photo.thumbKey, variants.thumb, 'image/jpeg'),
+    storage.putObject(photo.previewKey, variants.preview, 'image/jpeg'),
+  ]);
+
+  photo.exposureStatus = 'balanced';
+  photo.exposureScore = Math.max(0.85, photo.exposureScore);
+  photo.enhancement = {
+    needed: false,
+    brightnessDelta: 0,
+    contrastMultiplier: 1,
+    reason: 'AI enhancement permanently applied by studio.',
+  };
+  await photo.save();
+  return serializePhoto(photo);
 }

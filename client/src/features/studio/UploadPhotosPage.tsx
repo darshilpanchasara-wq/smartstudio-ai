@@ -27,6 +27,7 @@ export function UploadPhotosPage() {
   });
 
   const [selectedEventId, setSelectedEventId] = useState('');
+  const [selectedSubEvent, setSelectedSubEvent] = useState('');
   const [files, setFiles] = useState<QueuedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -115,6 +116,7 @@ export function UploadPhotosPage() {
         } else {
           const fd = new FormData();
           fd.append('files', item.file);
+          if (selectedSubEvent) fd.append('subEvent', selectedSubEvent);
           const res = await api.post(`/events/${selectedEventId}/photos/upload`, fd, {
             onUploadProgress: (ev) => {
               const pct = ev.total ? Math.round((ev.loaded / ev.total) * 100) : 70;
@@ -179,6 +181,21 @@ export function UploadPhotosPage() {
                 {events.map((e) => (
                   <option key={e._id} value={e._id}>
                     {e.title} ({e.eventCode})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="w-56">
+              <label className="block text-xs font-semibold mb-1.5">Sub-Event / Function</label>
+              <select
+                value={selectedSubEvent}
+                onChange={(e) => setSelectedSubEvent(e.target.value)}
+                className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-medium"
+              >
+                <option value="">All / Unassigned</option>
+                {(events.find((e) => e._id === selectedEventId)?.subEvents || ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception']).map((se) => (
+                  <option key={se} value={se}>
+                    {se}
                   </option>
                 ))}
               </select>

@@ -12,6 +12,8 @@ export const createEventSchema = z.object({
     privacy: z.enum(['public', 'private', 'password']).default('public'),
     accessScope: z.enum(['full', 'personal_only']).default('full'),
     allowGuestUploads: z.boolean().default(true),
+    subEvents: z.array(z.string().min(1).max(60)).optional(),
+    proofingLimit: z.number().int().min(1).max(1000).optional(),
     password: z.string().min(4).max(64).optional(),
     expiresAt: z.string().optional(),
     matchThreshold: z.number().min(0.2).max(0.85).optional(),

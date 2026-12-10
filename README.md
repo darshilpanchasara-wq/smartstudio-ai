@@ -27,3 +27,8 @@ A production-grade, multi-tenant AI photography management SaaS where studios up
 ```bash
 docker compose up --build
 ```
+
+## Camera Tethering / Venue Watch-Folder Sync
+```powershell
+node scripts/tether-sync.mjs --folder "D:\TetherShoot" --event <EVENT_ID> --url http://localhost:5000 --email studio@murlidharstudio.in --password Password@123
+```

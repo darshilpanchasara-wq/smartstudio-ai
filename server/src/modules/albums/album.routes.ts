@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { authenticate } from '../../middleware/auth';
 import { requireStudioAccess } from '../../middleware/role';
 import { Album } from './album.model';
+import { ProofingSelection } from './proofing.model';
 import { Photo } from '../photos/photo.model';
 import { PersonCluster } from '../faces/personCluster.model';
 import { Event } from '../events/event.model';
@@ -166,6 +167,43 @@ albumRouter.get('/:albumId/pdf', async (req: Request, res: Response, next: NextF
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${album.title}.pdf"`);
     res.send(pdf);
+  } catch (err) {
+    next(err);
+  }
+});
+
+albumRouter.get('/proofing', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const list = await ProofingSelection.find({
+      eventId: req.params.eventId,
+      studioId: req.auth!.studioId,
+    })
+      .populate('items.photoId', 'originalName thumbKey previewKey')
+      .sort({ updatedAt: -1 })
+      .lean();
+
+    const mapped = list.map((sel: any) => ({
+      ...sel,
+      items: (sel.items || []).map((it: any) => ({
+        ...it,
+        thumbUrl: it.photoId?.thumbKey ? storage.getSignedUrl(it.photoId.thumbKey, 3600) : undefined,
+      })),
+    }));
+    res.json({ success: true, data: mapped });
+  } catch (err) {
+    next(err);
+  }
+});
+
+albumRouter.patch('/proofing/:proofingId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const updated = await ProofingSelection.findOneAndUpdate(
+      { _id: req.params.proofingId, eventId: req.params.eventId, studioId: req.auth!.studioId },
+      { status: req.body.status || 'approved' },
+      { new: true },
+    );
+    if (!updated) throw new NotFoundError('Proofing selection not found');
+    res.json({ success: true, data: updated });
   } catch (err) {
     next(err);
   }

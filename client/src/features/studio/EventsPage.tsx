@@ -41,6 +41,10 @@ export function EventsPage() {
   const [privacy, setPrivacy] = useState<'public' | 'password' | 'private'>('public');
   const [accessScope, setAccessScope] = useState<'full' | 'personal_only'>('full');
   const [allowGuestUploads, setAllowGuestUploads] = useState(true);
+  const [subEventsInput, setSubEventsInput] = useState('Haldi, Sangeet, Wedding Pheras, Reception');
+  const [proofingLimit, setProofingLimit] = useState(60);
+  const [paidHdEnabled, setPaidHdEnabled] = useState(false);
+  const [hdPriceInr, setHdPriceInr] = useState(99);
   const [password, setPassword] = useState('');
   const [watermarkPreviewOnly, setWatermarkPreviewOnly] = useState(false);
 
@@ -65,8 +69,10 @@ export function EventsPage() {
         privacy,
         accessScope,
         allowGuestUploads,
+        subEvents: subEventsInput.split(',').map((s) => s.trim()).filter(Boolean),
+        proofingLimit: Number(proofingLimit) || 60,
         password: privacy === 'password' ? password : undefined,
-        downloadPolicy: { watermarkPreviewOnly },
+        downloadPolicy: { watermarkPreviewOnly, paidHdEnabled, hdPriceInr: Number(hdPriceInr) || 99 },
       }),
     onSuccess: () => {
       toast({ title: 'Event created successfully' });
@@ -321,6 +327,40 @@ export function EventsPage() {
               />
             )}
           </div>
+          <Input
+            label="Sub-Events / Ceremonies (comma-separated)"
+            value={subEventsInput}
+            onChange={(e) => setSubEventsInput(e.target.value)}
+            placeholder="Haldi, Sangeet, Wedding Pheras, Reception"
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Album Proofing Limit (photos)"
+              type="number"
+              min="5"
+              max="1000"
+              value={proofingLimit}
+              onChange={(e) => setProofingLimit(Number(e.target.value))}
+            />
+            {paidHdEnabled && (
+              <Input
+                label="HD Unlock Price (INR)"
+                type="number"
+                min="10"
+                value={hdPriceInr}
+                onChange={(e) => setHdPriceInr(Number(e.target.value))}
+              />
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+            <input
+              type="checkbox"
+              checked={paidHdEnabled}
+              onChange={(e) => setPaidHdEnabled(e.target.checked)}
+              className="rounded border-borderbrand text-violet-500"
+            />
+            Charge guests to unlock unwatermarked HD downloads
+          </label>
           <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
             <input
               type="checkbox"

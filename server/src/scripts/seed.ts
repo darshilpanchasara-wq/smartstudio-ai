@@ -18,6 +18,8 @@ import { Payment } from '../modules/payments/payment.model';
 import { Activity } from '../modules/analytics/activity.model';
 import { Notification } from '../modules/notifications/notification.model';
 import { TakedownRequest } from '../modules/clients/takedown.model';
+import { ProofingSelection } from '../modules/albums/proofing.model';
+import { StudioLead } from '../modules/studios/lead.model';
 import { GlobalSettings } from '../modules/admin/globalSettings.model';
 import { callAiDetect, callAiHealth, callAiReindex } from '../services/aiClient';
 import { generateEventQrDataUrl } from '../utils/qr';
@@ -230,6 +232,10 @@ export async function ensureBaselineSeed(): Promise<void> {
     eventCode: 'AARAV26',
     qrDataUrl: qr1,
     privacy: 'public',
+    accessScope: 'full',
+    allowGuestUploads: true,
+    subEvents: ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception'],
+    proofingLimit: 60,
     liveEventMode: true,
     status: 'active',
     stats: {
@@ -255,6 +261,10 @@ export async function ensureBaselineSeed(): Promise<void> {
     eventCode: 'SANGEET26',
     qrDataUrl: qr2,
     privacy: 'public',
+    accessScope: 'full',
+    allowGuestUploads: true,
+    subEvents: ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception'],
+    proofingLimit: 60,
     liveEventMode: true,
     status: 'active',
     stats: {
@@ -280,6 +290,10 @@ export async function ensureBaselineSeed(): Promise<void> {
     eventCode: 'MURLI26',
     qrDataUrl: qr3,
     privacy: 'public',
+    accessScope: 'full',
+    allowGuestUploads: true,
+    subEvents: ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception'],
+    proofingLimit: 60,
     liveEventMode: true,
     status: 'active',
     stats: {
@@ -318,14 +332,14 @@ export async function ensureBaselineSeed(): Promise<void> {
     .toBuffer();
 
   const sampleSpecs = [
-    { name: '01_couple_mandap_ceremony.jpg', buffer: coupleBuf, faces: 2, tags: ['ceremony', 'portrait'], featured: true, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
-    { name: '02_bride_meera_portrait.jpg', buffer: brideBuf, faces: 1, tags: ['portrait', 'outdoor'], featured: true, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
-    { name: '03_groom_aarav_portrait.jpg', buffer: groomBuf, faces: 1, tags: ['portrait', 'outdoor'], featured: true, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
-    { name: '04_family_reception_group.jpg', buffer: familyBuf, faces: 4, tags: ['group', 'stage'], featured: true, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
-    { name: '05_floral_mandap_decor.jpg', buffer: decorBuf, faces: 0, tags: ['decor'], featured: false, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
-    { name: '06_bride_motion_blur.jpg', buffer: blurryBrideBuf, faces: 1, tags: ['portrait'], featured: false, duplicate: false, blurry: true, closedEyes: false, exposure: 'balanced' as const },
-    { name: '07_couple_mandap_burst_dup.jpg', buffer: duplicateCoupleBuf, faces: 2, tags: ['ceremony'], featured: false, duplicate: true, blurry: false, closedEyes: false, exposure: 'balanced' as const },
-    { name: '08_groom_lowlight_enhance.jpg', buffer: lowlightGroomBuf, faces: 1, tags: ['stage', 'portrait'], featured: false, duplicate: false, blurry: false, closedEyes: true, exposure: 'underexposed' as const },
+    { name: '01_couple_mandap_ceremony.jpg', buffer: coupleBuf, faces: 2, tags: ['ceremony', 'portrait'], subEvent: 'Wedding Pheras', featured: true, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
+    { name: '02_bride_meera_portrait.jpg', buffer: brideBuf, faces: 1, tags: ['portrait', 'outdoor'], subEvent: 'Wedding Pheras', featured: true, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
+    { name: '03_groom_aarav_portrait.jpg', buffer: groomBuf, faces: 1, tags: ['portrait', 'outdoor'], subEvent: 'Haldi', featured: true, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
+    { name: '04_family_reception_group.jpg', buffer: familyBuf, faces: 4, tags: ['group', 'stage'], subEvent: 'Reception', featured: true, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
+    { name: '05_floral_mandap_decor.jpg', buffer: decorBuf, faces: 0, tags: ['decor'], subEvent: 'Wedding Pheras', featured: false, duplicate: false, blurry: false, closedEyes: false, exposure: 'balanced' as const },
+    { name: '06_bride_motion_blur.jpg', buffer: blurryBrideBuf, faces: 1, tags: ['portrait'], subEvent: 'Sangeet', featured: false, duplicate: false, blurry: true, closedEyes: false, exposure: 'balanced' as const },
+    { name: '07_couple_mandap_burst_dup.jpg', buffer: duplicateCoupleBuf, faces: 2, tags: ['ceremony'], subEvent: 'Wedding Pheras', featured: false, duplicate: true, blurry: false, closedEyes: false, exposure: 'balanced' as const },
+    { name: '08_groom_lowlight_enhance.jpg', buffer: lowlightGroomBuf, faces: 1, tags: ['stage', 'portrait'], subEvent: 'Sangeet', featured: false, duplicate: false, blurry: false, closedEyes: true, exposure: 'underexposed' as const },
   ];
 
   const aiHealthy = (await callAiHealth()).ok;
@@ -392,6 +406,7 @@ export async function ensureBaselineSeed(): Promise<void> {
       bestShotScore: spec.blurry || spec.duplicate ? 0.38 : 0.88,
       faceCount: spec.faces,
       tags: spec.tags,
+      subEvent: spec.subEvent,
       featured: spec.featured,
       hidden: false,
       likesCount: 22 + i * 6,
@@ -552,6 +567,34 @@ export async function ensureBaselineSeed(): Promise<void> {
     requesterEmail: 'guest@example.com',
     reason: 'Slightly blurry motion frame — please hide from public event gallery.',
     status: 'pending',
+  });
+
+  await ProofingSelection.create({
+    eventId: event1._id,
+    studioId: studio._id,
+    clientName: 'Aarav & Meera (Couple)',
+    clientEmail: 'client@example.com',
+    deviceToken: 'seed_couple_device',
+    maxAllowed: 60,
+    items: [
+      { photoId: createdPhotoIds[0], note: 'Hero double-page spread for wedding album cover!' },
+      { photoId: createdPhotoIds[1], note: 'Warm skin tone retouching slightly.' },
+      { photoId: createdPhotoIds[3], note: 'Keep full family frame uncropped.' },
+    ],
+    status: 'submitted',
+    submittedAt: new Date(),
+  });
+
+  await StudioLead.create({
+    studioId: studio._id,
+    eventId: event1._id,
+    name: 'Karan & Nisha Joshi',
+    phone: '+91 98795 44110',
+    email: 'karan.joshi@example.com',
+    eventType: 'Wedding',
+    eventDate: '2027-02-14',
+    message: 'Loved your live selfie gallery at Aarav & Meera wedding! Would love a quote for our 3-day Udaipur wedding.',
+    status: 'new',
   });
 
   const now = Date.now();

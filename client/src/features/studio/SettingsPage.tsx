@@ -22,6 +22,20 @@ export function SettingsPage() {
     queryFn: async () => (await api.get('/studios/me/team')).data.data,
   });
 
+  const { data: leads = [] } = useQuery({
+    queryKey: ['studio-leads'],
+    queryFn: async () => (await api.get('/studios/me/leads')).data.data,
+  });
+
+  const updateLeadMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      api.patch(`/studios/me/leads/${id}`, { status }),
+    onSuccess: () => {
+      toast({ title: 'Inquiry status updated' });
+      qc.invalidateQueries({ queryKey: ['studio-leads'] });
+    },
+  });
+
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
   const [watermarkText, setWatermarkText] = useState('');
@@ -190,6 +204,73 @@ export function SettingsPage() {
           </div>
         </Card>
       </div>
+
+      {/* Booking Leads & Inquiries from Client Galleries */}
+      <Card className="p-6 mt-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="font-display text-base font-semibold">
+              Client Gallery Booking Inquiries (Leads)
+            </h2>
+            <p className="text-xs text-slatebrand">
+              Guests who clicked &ldquo;Book MURLIDHAR STUDIO&rdquo; inside delivered event galleries.
+            </p>
+          </div>
+          <Badge variant="violet">{leads.length} inquiries</Badge>
+        </div>
+
+        {leads.length === 0 ? (
+          <p className="text-sm text-slatebrand">No event booking inquiries yet.</p>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-4">
+            {leads.map((lead: any) => (
+              <div
+                key={lead._id}
+                className="p-4 rounded-xl border border-borderbrand dark:border-slate-800 bg-canvas dark:bg-slate-950 flex flex-col justify-between gap-3 text-xs"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-sm">{lead.name}</span>
+                    <Badge
+                      variant={
+                        lead.status === 'booked'
+                          ? 'success'
+                          : lead.status === 'contacted'
+                            ? 'violet'
+                            : 'warning'
+                      }
+                    >
+                      {lead.status}
+                    </Badge>
+                  </div>
+                  <p className="text-slatebrand font-mono">
+                    {lead.phone} {lead.email ? `• ${lead.email}` : ''}
+                  </p>
+                  <p className="text-slatebrand">
+                    {lead.eventType || 'Event'} {lead.eventDate ? `on ${lead.eventDate}` : ''}
+                  </p>
+                  {lead.message && <p className="text-navy dark:text-slate-200 pt-1">{lead.message}</p>}
+                </div>
+                <div className="flex gap-2 pt-2 border-t border-borderbrand dark:border-slate-800">
+                  {(['new', 'contacted', 'booked'] as const).map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => updateLeadMutation.mutate({ id: lead._id, status: st })}
+                      className={`px-2.5 py-1 rounded-lg font-semibold capitalize ${
+                        lead.status === st
+                          ? 'bg-navy text-white'
+                          : 'bg-white dark:bg-slate-900 border border-borderbrand text-slatebrand'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
     </StudioLayout>
   );
 }

@@ -99,6 +99,17 @@ export function AiFaceRecognitionPage() {
     },
   });
 
+  const applyEnhanceMutation = useMutation({
+    mutationFn: (photoId: string) =>
+      api.post(`/events/${selectedEventId}/photos/${photoId}/enhance`),
+    onSuccess: (res) => {
+      toast({ title: 'AI enhancement permanently saved to photo!' });
+      setPreviewEnhancePhoto(res.data.data);
+      qc.invalidateQueries({ queryKey: ['event-photos-ai', selectedEventId] });
+    },
+    onError: (err: Error) => toast({ title: 'Enhance failed', description: err.message, variant: 'error' }),
+  });
+
   const toggleClusterSelect = (id: string) => {
     setSelectedClusterIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
@@ -340,12 +351,21 @@ export function AiFaceRecognitionPage() {
                   {previewEnhancePhoto.exposureStatus})
                 </span>
               </div>
-              <button
-                onClick={() => setPreviewEnhancePhoto(null)}
-                className="text-xs font-semibold text-violet-700"
-              >
-                Close
-              </button>
+              <div className="flex items-center gap-3">
+                <Button
+                  size="sm"
+                  loading={applyEnhanceMutation.isPending}
+                  onClick={() => applyEnhanceMutation.mutate(previewEnhancePhoto._id)}
+                >
+                  <Wand2 className="w-3.5 h-3.5" /> Save Enhanced Version Permanently
+                </Button>
+                <button
+                  onClick={() => setPreviewEnhancePhoto(null)}
+                  className="text-xs font-semibold text-violet-700"
+                >
+                  Close
+                </button>
+              </div>
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
               <div>

@@ -63,6 +63,8 @@ export interface StudioEvent {
   privacy: 'public' | 'private' | 'password';
   accessScope?: 'full' | 'personal_only';
   allowGuestUploads?: boolean;
+  subEvents?: string[];
+  proofingLimit?: number;
   expiresAt?: string;
   matchThreshold: number;
   liveEventMode: boolean;
@@ -118,6 +120,7 @@ export interface PhotoItem {
   featured: boolean;
   hidden: boolean;
   source?: 'studio' | 'guest';
+  subEvent?: string;
   uploadedByName?: string;
   likesCount: number;
   processingStatus: 'queued' | 'processing' | 'done' | 'failed';

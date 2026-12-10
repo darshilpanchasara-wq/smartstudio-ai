@@ -10,6 +10,8 @@ import { PersonCluster } from '../modules/faces/personCluster.model';
 import { callAiCluster, callAiDetect, callAiFindDuplicates } from '../services/aiClient';
 import { decryptEmbedding, encryptEmbedding } from '../utils/crypto';
 import { emitEventProgress, emitLiveEventPhoto } from '../sockets';
+import { GuestAlert } from '../modules/clients/guestAlert.model';
+import { sendWhatsAppMessage } from '../modules/notifications/notification.service';
 import { logger } from '../utils/logger';
 
 export interface ProcessPhotoJobData {
@@ -161,6 +163,14 @@ async function handleProcessPhotoJob(data: ProcessPhotoJobData): Promise<void> {
         faceCount: photo.faceCount,
         tags: photo.tags,
       });
+
+      const alerts = await GuestAlert.find({ eventId }).limit(20).lean();
+      for (const al of alerts) {
+        void sendWhatsAppMessage(
+          al.phone,
+          `New photo added to ${event.title}! Check your matches: ${env.CLIENT_URL}/portal?code=${event.eventCode}`,
+        );
+      }
     }
   } catch (err) {
     logger.error({ err, photoId, eventId }, 'Photo AI processing failed');

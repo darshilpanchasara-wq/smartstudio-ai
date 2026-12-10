@@ -21,6 +21,8 @@ export interface IEvent extends Document {
   privacy: 'public' | 'private' | 'password';
   accessScope: 'full' | 'personal_only';
   allowGuestUploads: boolean;
+  subEvents: string[];
+  proofingLimit: number;
   passwordHash?: string;
   expiresAt?: Date;
   downloadPolicy: {
@@ -69,6 +71,8 @@ const eventSchema = new Schema<IEvent>(
     privacy: { type: String, enum: ['public', 'private', 'password'], default: 'public' },
     accessScope: { type: String, enum: ['full', 'personal_only'], default: 'full' },
     allowGuestUploads: { type: Boolean, default: true },
+    subEvents: { type: [String], default: ['Ceremony', 'Sangeet', 'Reception'] },
+    proofingLimit: { type: Number, default: 60, min: 1, max: 1000 },
     passwordHash: { type: String, select: false },
     expiresAt: { type: Date, index: true },
     downloadPolicy: {

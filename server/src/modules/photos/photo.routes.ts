@@ -5,6 +5,7 @@ import { requireStudioAccess } from '../../middleware/role';
 import { enforceStorageLimit } from '../../middleware/planLimits';
 import {
   bulkPhotosHandler,
+  enhancePhotoHandler,
   listPhotosHandler,
   reindexEventHandler,
   uploadChunkHandler,
@@ -44,3 +45,4 @@ photoRouter.post('/upload-zip', enforceStorageLimit, zipUpload.single('file'), u
 photoRouter.post('/upload-chunk', enforceStorageLimit, chunkUpload.single('chunk'), uploadChunkHandler);
 photoRouter.patch('/bulk', bulkPhotosHandler);
 photoRouter.post('/reindex', reindexEventHandler);
+photoRouter.post('/:photoId/enhance', enhancePhotoHandler);

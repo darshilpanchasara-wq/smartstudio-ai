@@ -130,6 +130,9 @@ let db = {
   coupons: [],
   payments: [],
   favourites: [],
+  proofings: [],
+  guestAlerts: [],
+  leads: [],
   shareLinks: [],
   takedowns: [],
   notifications: [],
@@ -153,6 +156,59 @@ async function initDbAndSeed() {
   if (fs.existsSync(DB_FILE)) {
     try {
       db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+      const hadProofings = Array.isArray(db.proofings);
+      const hadLeads = Array.isArray(db.leads);
+      db.proofings ||= [];
+      db.guestAlerts ||= [];
+      db.leads ||= [];
+      db.events ||= [];
+      db.events.forEach((e) => {
+        if (e.eventCode === 'AARAV26' && (!e.subEvents || !e.subEvents.length)) {
+          e.subEvents = ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception'];
+        }
+        e.proofingLimit ||= 60;
+      });
+      const subPool = ['Wedding Pheras', 'Haldi', 'Sangeet', 'Reception', 'Wedding Pheras', 'Haldi', 'Wedding Pheras', 'Reception'];
+      (db.photos || []).forEach((p, idx) => {
+        if (p.eventId === 'evt_aarav_26' && !p.subEvent) {
+          p.subEvent = subPool[idx % subPool.length];
+        }
+      });
+      if (!hadProofings && db.events.some((e) => e._id === 'evt_aarav_26')) {
+        db.proofings.push({
+          _id: 'proof_seed_1',
+          eventId: 'evt_aarav_26',
+          studioId: db.studios?.[0]?._id || 'studio_murlidhar_01',
+          clientName: 'Meera & Aarav (Couple)',
+          clientEmail: 'meera.aarav@example.com',
+          deviceToken: 'seed_couple_device',
+          maxAllowed: 60,
+          items: [
+            { photoId: 'photo_1', note: 'Include as 2-page spread with warm golden glow' },
+            { photoId: 'photo_2', note: 'Soften background bokeh slightly for print' },
+            { photoId: 'photo_4', note: 'Full family frame — keep full width' },
+          ],
+          status: 'submitted',
+          submittedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      if (!hadLeads && db.studios?.[0]?._id) {
+        db.leads.push({
+          _id: 'lead_seed_1',
+          studioId: db.studios[0]._id,
+          eventId: 'evt_aarav_26',
+          name: 'Karan & Diya Patel',
+          phone: '+91 98795 44110',
+          email: 'karan.patel@example.com',
+          eventType: 'Wedding + Haldi (3 Days)',
+          eventDate: '2027-01-24',
+          message: 'Saw MURLIDHAR STUDIO AI gallery at Aarav & Meera wedding — would love a quote for Udaipur!',
+          status: 'new',
+          createdAt: new Date().toISOString(),
+        });
+      }
+      saveDb();
       return;
     } catch {
       // Re-seed if corrupted
@@ -309,6 +365,8 @@ async function initDbAndSeed() {
       privacy: 'public',
       accessScope: 'full',
       allowGuestUploads: true,
+      subEvents: ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception'],
+      proofingLimit: 60,
       matchThreshold: 0.35,
       liveEventMode: true,
       status: 'active',
@@ -345,6 +403,8 @@ async function initDbAndSeed() {
       privacy: 'public',
       accessScope: 'full',
       allowGuestUploads: true,
+      subEvents: ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception'],
+      proofingLimit: 60,
       matchThreshold: 0.35,
       liveEventMode: true,
       status: 'active',
@@ -365,6 +425,8 @@ async function initDbAndSeed() {
       privacy: 'public',
       accessScope: 'full',
       allowGuestUploads: true,
+      subEvents: ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception'],
+      proofingLimit: 60,
       matchThreshold: 0.35,
       liveEventMode: true,
       status: 'active',
@@ -386,14 +448,14 @@ async function initDbAndSeed() {
   const lowlightGroomBuf = await sharp(groomBuf).modulate({ brightness: 0.45 }).jpeg({ quality: 82 }).toBuffer();
 
   const specs = [
-    { name: '01_couple_mandap_ceremony.jpg', buf: coupleBuf, faces: 2, tags: ['ceremony', 'portrait'], featured: true, dup: false, blurry: false, closed: false, exp: 'balanced' },
-    { name: '02_bride_meera_portrait.jpg', buf: brideBuf, faces: 1, tags: ['portrait', 'outdoor'], featured: true, dup: false, blurry: false, closed: false, exp: 'balanced' },
-    { name: '03_groom_aarav_portrait.jpg', buf: groomBuf, faces: 1, tags: ['portrait', 'outdoor'], featured: true, dup: false, blurry: false, closed: false, exp: 'balanced' },
-    { name: '04_family_reception_group.jpg', buf: familyBuf, faces: 4, tags: ['group', 'stage'], featured: true, dup: false, blurry: false, closed: false, exp: 'balanced' },
-    { name: '05_floral_mandap_decor.jpg', buf: decorBuf, faces: 0, tags: ['decor'], featured: false, dup: false, blurry: false, closed: false, exp: 'balanced' },
-    { name: '06_bride_motion_blur.jpg', buf: blurryBrideBuf, faces: 1, tags: ['portrait'], featured: false, dup: false, blurry: true, closed: false, exp: 'balanced' },
-    { name: '07_couple_mandap_burst_dup.jpg', buf: dupCoupleBuf, faces: 2, tags: ['ceremony'], featured: false, dup: true, blurry: false, closed: false, exp: 'balanced' },
-    { name: '08_groom_lowlight_enhance.jpg', buf: lowlightGroomBuf, faces: 1, tags: ['stage', 'portrait'], featured: false, dup: false, blurry: false, closed: true, exp: 'underexposed' },
+    { name: '01_couple_mandap_ceremony.jpg', buf: coupleBuf, faces: 2, tags: ['ceremony', 'portrait'], subEvent: 'Wedding Pheras', featured: true, dup: false, blurry: false, closed: false, exp: 'balanced' },
+    { name: '02_bride_meera_portrait.jpg', buf: brideBuf, faces: 1, tags: ['portrait', 'outdoor'], subEvent: 'Haldi', featured: true, dup: false, blurry: false, closed: false, exp: 'balanced' },
+    { name: '03_groom_aarav_portrait.jpg', buf: groomBuf, faces: 1, tags: ['portrait', 'outdoor'], subEvent: 'Sangeet', featured: true, dup: false, blurry: false, closed: false, exp: 'balanced' },
+    { name: '04_family_reception_group.jpg', buf: familyBuf, faces: 4, tags: ['group', 'stage'], subEvent: 'Reception', featured: true, dup: false, blurry: false, closed: false, exp: 'balanced' },
+    { name: '05_floral_mandap_decor.jpg', buf: decorBuf, faces: 0, tags: ['decor'], subEvent: 'Wedding Pheras', featured: false, dup: false, blurry: false, closed: false, exp: 'balanced' },
+    { name: '06_bride_motion_blur.jpg', buf: blurryBrideBuf, faces: 1, tags: ['portrait'], subEvent: 'Haldi', featured: false, dup: false, blurry: true, closed: false, exp: 'balanced' },
+    { name: '07_couple_mandap_burst_dup.jpg', buf: dupCoupleBuf, faces: 2, tags: ['ceremony'], subEvent: 'Wedding Pheras', featured: false, dup: true, blurry: false, closed: false, exp: 'balanced' },
+    { name: '08_groom_lowlight_enhance.jpg', buf: lowlightGroomBuf, faces: 1, tags: ['stage', 'portrait'], subEvent: 'Reception', featured: false, dup: false, blurry: false, closed: true, exp: 'underexposed' },
   ];
 
   let totalBytes = 0;
@@ -437,6 +499,7 @@ async function initDbAndSeed() {
       bestShotScore: s.blurry || s.dup ? 0.38 : 0.9,
       faceCount: s.faces,
       tags: s.tags,
+      subEvent: s.subEvent,
       featured: s.featured,
       hidden: false,
       source: 'studio',
@@ -512,6 +575,42 @@ async function initDbAndSeed() {
       title: 'Welcome, PARMAR GIRISHBHAI',
       body: 'MURLIDHAR STUDIO is live! Aarav & Meera Royal Wedding (AARAV26) is indexed and ready.',
       read: false,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+
+  db.proofings = [
+    {
+      _id: 'proof_seed_1',
+      eventId: evt1Id,
+      studioId,
+      clientName: 'Meera & Aarav (Couple)',
+      clientEmail: 'meera.aarav@example.com',
+      deviceToken: 'seed_couple_device',
+      maxAllowed: 60,
+      items: [
+        { photoId: 'photo_1', note: 'Include as 2-page spread with warm golden glow' },
+        { photoId: 'photo_2', note: 'Soften background bokeh slightly for print' },
+        { photoId: 'photo_4', note: 'Full family frame — keep full width' },
+      ],
+      status: 'submitted',
+      submittedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  ];
+
+  db.leads = [
+    {
+      _id: 'lead_seed_1',
+      studioId,
+      eventId: evt1Id,
+      name: 'Karan & Diya Patel',
+      phone: '+91 98795 44110',
+      email: 'karan.patel@example.com',
+      eventType: 'Wedding + Haldi (3 Days)',
+      eventDate: '2027-01-24',
+      message: 'Saw MURLIDHAR STUDIO AI gallery at Aarav & Meera wedding — would love a quote for Udaipur!',
+      status: 'new',
       createdAt: new Date().toISOString(),
     },
   ];
@@ -726,6 +825,19 @@ app.delete('/api/v1/studios/me/team/:memberId', authMiddleware, requireRole('stu
   res.json({ success: true });
 });
 
+app.get('/api/v1/studios/me/leads', authMiddleware, requireRole('studio', 'admin'), (req, res) => {
+  const leads = db.leads.filter((l) => l.studioId === req.auth.studioId).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  res.json({ success: true, data: leads });
+});
+
+app.patch('/api/v1/studios/me/leads/:leadId', authMiddleware, requireRole('studio', 'admin'), (req, res) => {
+  const lead = db.leads.find((l) => l._id === req.params.leadId && l.studioId === req.auth.studioId);
+  if (!lead) return res.status(404).json({ success: false, error: { message: 'Lead not found' } });
+  lead.status = req.body?.status || lead.status;
+  saveDb();
+  res.json({ success: true, data: lead });
+});
+
 // Events
 app.get('/api/v1/events', authMiddleware, requireRole('studio', 'admin'), (req, res) => {
   const { search = '', type = 'all' } = req.query;
@@ -753,11 +865,21 @@ app.post('/api/v1/events', authMiddleware, requireRole('studio', 'admin'), async
     privacy: b.privacy || 'public',
     accessScope: b.accessScope || 'full',
     allowGuestUploads: b.allowGuestUploads ?? true,
+    subEvents: Array.isArray(b.subEvents) ? b.subEvents.filter(Boolean) : [],
+    proofingLimit: Number(b.proofingLimit) || 60,
     passwordHash: b.password ? await bcrypt.hash(b.password, 10) : undefined,
     matchThreshold: 0.35,
     liveEventMode: true,
     status: 'active',
-    downloadPolicy: { allowDownload: true, allowSharing: true, allowedResolutions: ['web', 'hd'], maxDownloadsPerClient: 500, watermarkPreviewOnly: Boolean(b.downloadPolicy?.watermarkPreviewOnly), paidHdEnabled: false, hdPriceInr: 99 },
+    downloadPolicy: {
+      allowDownload: true,
+      allowSharing: true,
+      allowedResolutions: ['web', 'hd'],
+      maxDownloadsPerClient: 500,
+      watermarkPreviewOnly: Boolean(b.downloadPolicy?.watermarkPreviewOnly),
+      paidHdEnabled: Boolean(b.downloadPolicy?.paidHdEnabled),
+      hdPriceInr: Number(b.downloadPolicy?.hdPriceInr) || 99,
+    },
     stats: { photoCount: 0, processedCount: 0, faceCount: 0, views: 0, uniqueVisitors: 0, downloads: 0, clientSearches: 0 },
     createdAt: new Date().toISOString(),
   };
@@ -826,6 +948,32 @@ app.get('/api/v1/events/:id/qr-poster', authMiddleware, async (req, res) => {
   doc.end();
 });
 
+app.get('/api/v1/events/:eventId/albums/proofing', authMiddleware, (req, res) => {
+  const list = db.proofings
+    .filter((s) => s.eventId === req.params.eventId && s.studioId === req.auth.studioId)
+    .map((s) => ({
+      ...s,
+      items: (s.items || []).map((it) => {
+        const ph = db.photos.find((p) => p._id === it.photoId);
+        return {
+          ...it,
+          photoId: ph ? { _id: ph._id, originalName: ph.originalName } : it.photoId,
+          thumbUrl: ph ? signUrl(ph.thumbKey) : undefined,
+        };
+      }),
+    }));
+  res.json({ success: true, data: list });
+});
+
+app.patch('/api/v1/events/:eventId/albums/proofing/:proofingId', authMiddleware, (req, res) => {
+  const doc = db.proofings.find((s) => s._id === req.params.proofingId && s.eventId === req.params.eventId && s.studioId === req.auth.studioId);
+  if (!doc) return res.status(404).json({ success: false, error: { message: 'Proofing selection not found' } });
+  doc.status = req.body?.status || 'approved';
+  doc.updatedAt = new Date().toISOString();
+  saveDb();
+  res.json({ success: true, data: doc });
+});
+
 app.get('/api/v1/events/:id/stats', authMiddleware, (req, res) => {
   const evt = db.events.find((e) => e._id === req.params.id);
   if (!evt) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
@@ -847,7 +995,7 @@ app.get('/api/v1/events/:id/stats', authMiddleware, (req, res) => {
 });
 
 // Photos
-async function ingestPhoto(eventId, studioId, buffer, originalName, source = 'studio') {
+async function ingestPhoto(eventId, studioId, buffer, originalName, source = 'studio', subEvent = undefined) {
   const studio = db.studios.find((s) => s._id === studioId);
   const evt = db.events.find((e) => e._id === eventId);
   const variants = await makeVariants(buffer, studio?.branding?.watermarkText || 'MURLIDHAR STUDIO', studio?.branding?.watermarkEnabled ?? true);
@@ -877,6 +1025,7 @@ async function ingestPhoto(eventId, studioId, buffer, originalName, source = 'st
     bestShotScore: 0.9,
     faceCount: 1,
     tags: ['portrait', 'ceremony'],
+    subEvent: subEvent || undefined,
     featured: false,
     hidden: false,
     source,
@@ -891,6 +1040,19 @@ async function ingestPhoto(eventId, studioId, buffer, originalName, source = 'st
     evt.stats.processedCount += 1;
     evt.stats.faceCount += 1;
     if (!evt.coverUrl) evt.coverUrl = signUrl(thumbKey, 86400 * 30);
+    if (evt.liveEventMode && source === 'studio') {
+      const subscribers = db.guestAlerts.filter((a) => a.eventId === evt._id);
+      if (subscribers.length > 0) {
+        db.notifications.unshift({
+          _id: genId('notif_'),
+          studioId,
+          channel: 'whatsapp',
+          title: 'Live WhatsApp Alerts Dispatched',
+          body: `Notified ${subscribers.length} subscribed guest(s) for new live upload "${originalName}" in ${evt.title}.`,
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
   }
   if (studio) studio.storageUsedBytes += bytes;
   saveDb();
@@ -898,8 +1060,9 @@ async function ingestPhoto(eventId, studioId, buffer, originalName, source = 'st
 }
 
 app.get('/api/v1/events/:eventId/photos', authMiddleware, (req, res) => {
-  const { filter = 'all' } = req.query;
+  const { filter = 'all', subEvent } = req.query;
   let items = db.photos.filter((p) => p.eventId === req.params.eventId);
+  if (subEvent && subEvent !== 'all') items = items.filter((p) => p.subEvent === subEvent);
   if (filter === 'blurry') items = items.filter((p) => p.flags?.blurry);
   if (filter === 'duplicates') items = items.filter((p) => p.flags?.duplicate);
   if (filter === 'closedEyes') items = items.filter((p) => p.flags?.closedEyes);
@@ -912,9 +1075,10 @@ app.get('/api/v1/events/:eventId/photos', authMiddleware, (req, res) => {
 
 app.post('/api/v1/events/:eventId/photos/upload', authMiddleware, uploadMem.array('files', 30), async (req, res) => {
   const files = req.files || [];
+  const subEvent = req.body?.subEvent || undefined;
   const created = [];
   for (const f of files) {
-    created.push(await ingestPhoto(req.params.eventId, req.auth.studioId, f.buffer, f.originalname));
+    created.push(await ingestPhoto(req.params.eventId, req.auth.studioId, f.buffer, f.originalname, 'studio', subEvent));
   }
   res.status(201).json({ success: true, data: created });
 });
@@ -922,15 +1086,46 @@ app.post('/api/v1/events/:eventId/photos/upload', authMiddleware, uploadMem.arra
 app.post('/api/v1/events/:eventId/photos/upload-zip', authMiddleware, uploadMem.single('file'), async (req, res) => {
   try {
     const dir = await unzipper.Open.buffer(req.file.buffer);
+    const subEvent = req.body?.subEvent || undefined;
     const created = [];
     for (const entry of dir.files) {
       if (entry.type === 'File' && /\.(jpe?g|png|webp)$/i.test(entry.path)) {
-        created.push(await ingestPhoto(req.params.eventId, req.auth.studioId, await entry.buffer(), path.basename(entry.path)));
+        created.push(await ingestPhoto(req.params.eventId, req.auth.studioId, await entry.buffer(), path.basename(entry.path), 'studio', subEvent));
       }
     }
     res.status(201).json({ success: true, data: { count: created.length, photos: created } });
   } catch {
     res.status(400).json({ success: false, error: { message: 'Invalid or corrupted ZIP archive' } });
+  }
+});
+
+app.post('/api/v1/events/:eventId/photos/:photoId/enhance', authMiddleware, async (req, res) => {
+  const photo = db.photos.find((p) => p._id === req.params.photoId && p.eventId === req.params.eventId && p.studioId === req.auth.studioId);
+  if (!photo) return res.status(404).json({ success: false, error: { message: 'Photo not found' } });
+  const studio = db.studios.find((s) => s._id === req.auth.studioId);
+  try {
+    const origBuf = await getFile(photo.storageKey);
+    const brightness = Math.max(0.6, Math.min(1.6, 1 + (photo.enhancement?.brightnessDelta || 0.14)));
+    const contrast = Math.max(0.8, Math.min(1.5, photo.enhancement?.contrastMultiplier || 1.15));
+    const enhancedBuf = await sharp(origBuf)
+      .modulate({ brightness })
+      .linear(contrast, -(128 * (contrast - 1)))
+      .jpeg({ quality: 92 })
+      .toBuffer();
+    const variants = await makeVariants(enhancedBuf, studio?.branding?.watermarkText || 'MURLIDHAR STUDIO', studio?.branding?.watermarkEnabled ?? true);
+    await Promise.all([putFile(photo.storageKey, variants.original), putFile(photo.thumbKey, variants.thumb), putFile(photo.previewKey, variants.preview)]);
+    photo.exposureStatus = 'balanced';
+    photo.exposureScore = Math.max(0.88, photo.exposureScore || 0.88);
+    photo.enhancement = {
+      needed: false,
+      brightnessDelta: 0,
+      contrastMultiplier: 1,
+      reason: 'AI enhancement permanently applied by studio.',
+    };
+    saveDb();
+    res.json({ success: true, data: serializePhoto(photo) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: { message: err?.message || 'Enhancement failed' } });
   }
 });
 
@@ -1038,6 +1233,32 @@ app.get('/api/v1/events/:eventId/albums/:albumId/pdf', authMiddleware, async (re
     } catch { /* skip */ }
   }
   doc.end();
+});
+
+app.get('/api/v1/events/:eventId/albums/proofing', authMiddleware, (req, res) => {
+  const list = db.proofings
+    .filter((s) => s.eventId === req.params.eventId && s.studioId === req.auth.studioId)
+    .map((s) => ({
+      ...s,
+      items: (s.items || []).map((it) => {
+        const ph = db.photos.find((p) => p._id === it.photoId);
+        return {
+          ...it,
+          photoId: ph ? { _id: ph._id, originalName: ph.originalName } : it.photoId,
+          thumbUrl: ph ? signUrl(ph.thumbKey) : undefined,
+        };
+      }),
+    }));
+  res.json({ success: true, data: list });
+});
+
+app.patch('/api/v1/events/:eventId/albums/proofing/:proofingId', authMiddleware, (req, res) => {
+  const doc = db.proofings.find((s) => s._id === req.params.proofingId && s.eventId === req.params.eventId && s.studioId === req.auth.studioId);
+  if (!doc) return res.status(404).json({ success: false, error: { message: 'Proofing selection not found' } });
+  doc.status = req.body?.status || 'approved';
+  doc.updatedAt = new Date().toISOString();
+  saveDb();
+  res.json({ success: true, data: doc });
 });
 
 // Client Portal & Public Showcase
@@ -1174,7 +1395,12 @@ app.get('/api/v1/portal/gallery/:eventId', (req, res) => {
   if (evt.accessScope === 'personal_only') {
     return res.status(403).json({ success: false, error: { message: 'This event is Personal-Only selfie access' } });
   }
-  const items = db.photos.filter((p) => p.eventId === evt._id && !p.hidden).map((p) => serializePhoto(p, evt.downloadPolicy?.watermarkPreviewOnly));
+  const { subEvent } = req.query;
+  let filtered = db.photos.filter((p) => p.eventId === evt._id && !p.hidden);
+  if (subEvent && subEvent !== 'all') {
+    filtered = filtered.filter((p) => p.subEvent === subEvent);
+  }
+  const items = filtered.map((p) => serializePhoto(p, evt.downloadPolicy?.watermarkPreviewOnly));
   res.json({ success: true, data: { items, total: items.length, page: 1, pages: 1 } });
 });
 
@@ -1207,19 +1433,28 @@ app.post('/api/v1/portal/favourites', (req, res) => {
 });
 
 app.post('/api/v1/portal/download', async (req, res) => {
-  const { eventId, photoIds = [], resolution = 'hd' } = req.body || {};
+  const { eventId, photoIds = [], resolution = 'hd', hdUnlockToken } = req.body || {};
   const evt = db.events.find((e) => e._id === eventId);
   if (!evt) return res.status(404).end();
+  if (resolution === 'hd' && evt.downloadPolicy?.paidHdEnabled && !hdUnlockToken) {
+    return res.status(403).json({ success: false, error: { message: 'HD download requires unlocking full-resolution access' } });
+  }
   const photos = db.photos.filter((p) => photoIds.includes(p._id));
+  if (!photos.length) return res.status(404).json({ success: false, error: { message: 'No downloadable photos found' } });
   evt.stats.downloads += photos.length;
   saveDb();
+  const usePreview = resolution === 'web' || evt.downloadPolicy?.watermarkPreviewOnly;
+  if (photos.length === 1 && req.query.mode === 'url') {
+    const key = usePreview ? photos[0].previewKey : photos[0].storageKey;
+    return res.json({ success: true, data: { downloadUrl: signUrl(key, 600), filename: photos[0].originalName } });
+  }
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="${evt.eventCode}-memories.zip"`);
   const archive = archiver('zip', { zlib: { level: 6 } });
   archive.pipe(res);
   for (let i = 0; i < photos.length; i++) {
     const p = photos[i];
-    const key = resolution === 'web' || evt.downloadPolicy?.watermarkPreviewOnly ? p.previewKey : p.storageKey;
+    const key = usePreview ? p.previewKey : p.storageKey;
     try {
       archive.append(await getFile(key), { name: `${String(i + 1).padStart(3, '0')}_${p.originalName}` });
     } catch { /* skip */ }
@@ -1259,6 +1494,133 @@ app.post('/api/v1/portal/takedown', (req, res) => {
   db.takedowns.unshift(td);
   saveDb();
   res.status(201).json({ success: true, data: td });
+});
+
+app.get('/api/v1/portal/proofing/:eventId', (req, res) => {
+  const deviceToken = String(req.query.deviceToken || 'anonymous');
+  const doc = db.proofings.find((p) => p.eventId === req.params.eventId && p.deviceToken === deviceToken) || null;
+  res.json({ success: true, data: doc });
+});
+
+app.post('/api/v1/portal/proofing', (req, res) => {
+  const { eventId, deviceToken = 'anonymous', clientName, clientEmail, items = [], status = 'submitted' } = req.body || {};
+  const evt = db.events.find((e) => e._id === eventId);
+  if (!evt) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
+  const maxAllowed = evt.proofingLimit || 60;
+  if (items.length > maxAllowed) {
+    return res.status(400).json({ success: false, error: { message: `Album selection limit is ${maxAllowed} photos` } });
+  }
+  let doc = db.proofings.find((p) => p.eventId === eventId && p.deviceToken === deviceToken);
+  if (!doc) {
+    doc = { _id: genId('proof_'), eventId, studioId: evt.studioId, deviceToken, maxAllowed, items: [], status: 'draft' };
+    db.proofings.unshift(doc);
+  }
+  doc.clientName = clientName || 'Couple Selection';
+  doc.clientEmail = clientEmail;
+  doc.maxAllowed = maxAllowed;
+  doc.items = items.map((it) => ({ photoId: it.photoId, note: it.note || '' }));
+  doc.status = status;
+  doc.updatedAt = new Date().toISOString();
+  if (status === 'submitted') {
+    doc.submittedAt = new Date().toISOString();
+    db.notifications.unshift({
+      _id: genId('notif_'),
+      studioId: evt.studioId,
+      channel: 'in_app',
+      title: 'Album Proofing Submitted',
+      body: `${doc.clientName} submitted ${items.length} photos with retouching notes for ${evt.title}.`,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  saveDb();
+  res.json({ success: true, data: doc });
+});
+
+app.post('/api/v1/portal/unlock-hd', (req, res) => {
+  const { eventId, provider = 'mock', guestEmail } = req.body || {};
+  const evt = db.events.find((e) => e._id === eventId);
+  if (!evt) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
+  const amountInr = evt.downloadPolicy?.hdPriceInr || 99;
+  const invoiceNumber = `HD-${new Date().getFullYear()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  const payment = {
+    _id: genId('pay_'),
+    studioId: evt.studioId,
+    eventId: evt._id,
+    type: 'pay_per_download',
+    provider,
+    amountInr,
+    currency: 'INR',
+    status: 'paid',
+    providerOrderId: `ord_hd_${crypto.randomBytes(4).toString('hex')}`,
+    providerPaymentId: `pay_hd_${crypto.randomBytes(4).toString('hex')}`,
+    invoiceNumber,
+    description: `HD Gallery Unlock — ${evt.title} (${guestEmail || 'Guest'})`,
+    createdAt: new Date().toISOString(),
+  };
+  db.payments.unshift(payment);
+  saveDb();
+  res.status(201).json({
+    success: true,
+    data: { hdUnlockToken: `hd_${invoiceNumber}_${crypto.randomBytes(4).toString('hex')}`, payment },
+  });
+});
+
+app.post('/api/v1/portal/subscribe-alerts', (req, res) => {
+  const { eventId, phone, guestName } = req.body || {};
+  if (!eventId || !phone) return res.status(400).json({ success: false, error: { message: 'eventId and WhatsApp phone are required' } });
+  const evt = db.events.find((e) => e._id === eventId);
+  if (!evt) return res.status(404).json({ success: false, error: { message: 'Event not found' } });
+  let alert = db.guestAlerts.find((a) => a.eventId === eventId && a.phone === String(phone).trim());
+  if (!alert) {
+    alert = { _id: genId('ga_'), eventId, studioId: evt.studioId, phone: String(phone).trim(), guestName: guestName?.trim(), createdAt: new Date().toISOString() };
+    db.guestAlerts.push(alert);
+  } else if (guestName) {
+    alert.guestName = guestName.trim();
+  }
+  saveDb();
+  res.status(201).json({
+    success: true,
+    data: {
+      alert,
+      delivery: { mode: 'mock', message: `Subscribed ${alert.phone} for live photo alerts in ${evt.title}` },
+    },
+  });
+});
+
+app.post('/api/v1/portal/inquire', (req, res) => {
+  const { eventId, studioId, name, phone, email, eventType, eventDate, message } = req.body || {};
+  if (!name || !phone) return res.status(400).json({ success: false, error: { message: 'Name and phone are required' } });
+  let resolvedStudioId = studioId;
+  if (!resolvedStudioId && eventId) {
+    const evt = db.events.find((e) => e._id === eventId);
+    resolvedStudioId = evt?.studioId;
+  }
+  if (!resolvedStudioId) resolvedStudioId = db.studios[0]?._id;
+  if (!resolvedStudioId) return res.status(404).json({ success: false, error: { message: 'Studio not found' } });
+  const lead = {
+    _id: genId('lead_'),
+    studioId: resolvedStudioId,
+    eventId: eventId || undefined,
+    name,
+    phone,
+    email,
+    eventType,
+    eventDate,
+    message,
+    status: 'new',
+    createdAt: new Date().toISOString(),
+  };
+  db.leads.unshift(lead);
+  db.notifications.unshift({
+    _id: genId('notif_'),
+    studioId: resolvedStudioId,
+    channel: 'in_app',
+    title: 'New Booking Inquiry',
+    body: `${name} (${phone}) inquired about ${eventType || 'an upcoming event'}.`,
+    createdAt: new Date().toISOString(),
+  });
+  saveDb();
+  res.status(201).json({ success: true, data: lead });
 });
 
 // Analytics & Takedowns
@@ -1358,6 +1720,32 @@ app.get('/api/v1/billing/invoices/:paymentId/pdf', authMiddleware, (req, res) =>
   doc.end();
 });
 
+app.get('/api/v1/events/:eventId/albums/proofing', authMiddleware, (req, res) => {
+  const list = db.proofings
+    .filter((s) => s.eventId === req.params.eventId && s.studioId === req.auth.studioId)
+    .map((s) => ({
+      ...s,
+      items: (s.items || []).map((it) => {
+        const ph = db.photos.find((p) => p._id === it.photoId);
+        return {
+          ...it,
+          photoId: ph ? { _id: ph._id, originalName: ph.originalName } : it.photoId,
+          thumbUrl: ph ? signUrl(ph.thumbKey) : undefined,
+        };
+      }),
+    }));
+  res.json({ success: true, data: list });
+});
+
+app.patch('/api/v1/events/:eventId/albums/proofing/:proofingId', authMiddleware, (req, res) => {
+  const doc = db.proofings.find((s) => s._id === req.params.proofingId && s.eventId === req.params.eventId && s.studioId === req.auth.studioId);
+  if (!doc) return res.status(404).json({ success: false, error: { message: 'Proofing selection not found' } });
+  doc.status = req.body?.status || 'approved';
+  doc.updatedAt = new Date().toISOString();
+  saveDb();
+  res.json({ success: true, data: doc });
+});
+
 // Notifications
 app.get('/api/v1/notifications', authMiddleware, (req, res) => {
   res.json({ success: true, data: db.notifications });
@@ -1407,11 +1795,20 @@ app.patch('/api/v1/admin/settings', authMiddleware, requireRole('admin'), (req, 
 });
 
 // Serve compiled React SPA
-app.use(express.static(PUBLIC_DIR));
+app.use('/assets', express.static(path.join(PUBLIC_DIR, 'assets'), { maxAge: '1y', immutable: true }));
+app.use(express.static(PUBLIC_DIR, {
+  index: false,
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    }
+  },
+}));
 app.get('*', (req, res) => {
-  if (req.path.startsWith('/api/')) {
-    return res.status(404).json({ success: false, error: { message: 'API route not found' } });
+  if (req.path.startsWith('/api/') || req.path.startsWith('/assets/')) {
+    return res.status(404).json({ success: false, error: { message: 'Route not found' } });
   }
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
 });
 

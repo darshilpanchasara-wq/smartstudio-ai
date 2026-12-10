@@ -22,7 +22,7 @@ export function ClientGalleriesPage() {
   const [selectedEventId, setSelectedEventId] = useState(params.get('eventId') || '');
   const [filter, setFilter] = useState('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [tab, setTab] = useState<'photos' | 'albums' | 'takedowns'>('photos');
+  const [tab, setTab] = useState<'photos' | 'albums' | 'proofing' | 'takedowns'>('photos');
 
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -47,6 +47,21 @@ export function ClientGalleriesPage() {
     queryKey: ['event-albums', selectedEventId],
     enabled: Boolean(selectedEventId) && tab === 'albums',
     queryFn: async () => (await api.get(`/events/${selectedEventId}/albums`)).data.data,
+  });
+
+  const { data: proofings = [] } = useQuery({
+    queryKey: ['event-proofings', selectedEventId],
+    enabled: Boolean(selectedEventId) && tab === 'proofing',
+    queryFn: async () => (await api.get(`/events/${selectedEventId}/albums/proofing`)).data.data,
+  });
+
+  const approveProofingMutation = useMutation({
+    mutationFn: (proofingId: string) =>
+      api.patch(`/events/${selectedEventId}/albums/proofing/${proofingId}`, { status: 'approved' }),
+    onSuccess: () => {
+      toast({ title: 'Couple album selection approved!' });
+      qc.invalidateQueries({ queryKey: ['event-proofings', selectedEventId] });
+    },
   });
 
   const { data: overview } = useQuery({
@@ -124,6 +139,7 @@ export function ClientGalleriesPage() {
               [
                 ['photos', 'Photo Manager'],
                 ['albums', 'Album Builder'],
+                ['proofing', 'Couple Proofing'],
                 ['takedowns', 'Takedown Requests'],
               ] as const
             ).map(([k, label]) => (
@@ -255,6 +271,69 @@ export function ClientGalleriesPage() {
               </Card>
             ))}
           </div>
+        </div>
+      )}
+
+      {tab === 'proofing' && (
+        <div className="space-y-4">
+          {proofings.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-slatebrand">
+              No couple proofing selections submitted yet for this event.
+            </Card>
+          ) : (
+            proofings.map((sel: any) => (
+              <Card key={sel._id} className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-display text-base font-semibold">{sel.clientName}</h2>
+                      <Badge variant={sel.status === 'approved' ? 'success' : 'violet'}>
+                        {sel.status}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slatebrand mt-0.5 tabular-nums">
+                      {sel.items?.length || 0} / {sel.maxAllowed || 60} selected photos
+                      {sel.clientEmail ? ` • ${sel.clientEmail}` : ''}
+                    </p>
+                  </div>
+                  {sel.status !== 'approved' && (
+                    <Button
+                      size="sm"
+                      loading={approveProofingMutation.isPending}
+                      onClick={() => approveProofingMutation.mutate(sel._id)}
+                    >
+                      Approve Selection for Print
+                    </Button>
+                  )}
+                </div>
+
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {(sel.items || []).map((item: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className="flex gap-3 p-3 rounded-xl border border-borderbrand dark:border-slate-800 bg-canvas dark:bg-slate-950"
+                    >
+                      {item.thumbUrl && (
+                        <img
+                          src={item.thumbUrl}
+                          alt="Proof"
+                          className="w-16 h-16 rounded-lg object-cover shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0 text-xs">
+                        <p className="font-semibold truncate">
+                          {item.photoId?.originalName || `Photo #${idx + 1}`}
+                        </p>
+                        <p className="text-slatebrand mt-1">
+                          {item.note || 'No retouching notes'}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            ))
+          )}
         </div>
       )}
 

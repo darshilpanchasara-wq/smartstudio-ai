@@ -36,6 +36,7 @@ export interface IPhoto extends Document {
   featured: boolean;
   hidden: boolean;
   source: 'studio' | 'guest';
+  subEvent?: string;
   uploadedByName?: string;
   likesCount: number;
   processingStatus: ProcessingStatus;
@@ -83,6 +84,7 @@ const photoSchema = new Schema<IPhoto>(
     featured: { type: Boolean, default: false, index: true },
     hidden: { type: Boolean, default: false, index: true },
     source: { type: String, enum: ['studio', 'guest'], default: 'studio', index: true },
+    subEvent: { type: String, trim: true, index: true },
     uploadedByName: { type: String, trim: true },
     likesCount: { type: Number, default: 0 },
     processingStatus: {

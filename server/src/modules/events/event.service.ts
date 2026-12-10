@@ -60,6 +60,8 @@ export async function createEvent(studioId: string, actorUserId: string, input: 
     privacy: input.privacy || 'public',
     accessScope: input.accessScope || 'full',
     allowGuestUploads: input.allowGuestUploads ?? true,
+    subEvents: input.subEvents?.length ? input.subEvents : ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception'],
+    proofingLimit: input.proofingLimit ?? 60,
     passwordHash,
     expiresAt: input.expiresAt ? new Date(input.expiresAt) : undefined,
     matchThreshold: input.matchThreshold ?? studio.settings.defaultMatchThreshold,
@@ -109,6 +111,8 @@ export async function updateStudioEvent(studioId: string, eventId: string, input
   if (input.privacy) event.privacy = input.privacy;
   if (input.accessScope) event.accessScope = input.accessScope;
   if (input.allowGuestUploads !== undefined) event.allowGuestUploads = input.allowGuestUploads;
+  if (Array.isArray(input.subEvents)) event.subEvents = input.subEvents;
+  if (input.proofingLimit !== undefined) event.proofingLimit = input.proofingLimit;
   if (input.password) event.passwordHash = await bcrypt.hash(input.password, 10);
   if (input.expiresAt !== undefined) {
     event.expiresAt = input.expiresAt ? new Date(input.expiresAt) : undefined;

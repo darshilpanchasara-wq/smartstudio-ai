@@ -11,6 +11,11 @@ import { Favourite } from '../favourites/favourite.model';
 import { ShareLink } from '../gallery/shareLink.model';
 import { Activity } from '../analytics/activity.model';
 import { Notification } from '../notifications/notification.model';
+import { ProofingSelection } from '../albums/proofing.model';
+import { GuestAlert } from './guestAlert.model';
+import { StudioLead } from '../studios/lead.model';
+import { Payment } from '../payments/payment.model';
+import { sendWhatsAppMessage } from '../notifications/notification.service';
 import { storage } from '../../config/storage';
 import { callAiMatch } from '../../services/aiClient';
 import { hashIp } from '../../utils/crypto';
@@ -523,11 +528,12 @@ portalRouter.post('/like/:photoId', async (req: Request, res: Response, next: Ne
  */
 portalRouter.post('/download', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { eventId, photoIds, resolution, deviceToken } = req.body as {
+    const { eventId, photoIds, resolution, deviceToken, hdUnlockToken } = req.body as {
       eventId: string;
       photoIds: string[];
       resolution?: 'web' | 'hd';
       deviceToken?: string;
+      hdUnlockToken?: string;
     };
     const event = await Event.findById(eventId);
     if (!event) throw new NotFoundError('Event not found');
@@ -536,6 +542,9 @@ portalRouter.post('/download', async (req: Request, res: Response, next: NextFun
     }
 
     const resChoice = resolution || 'hd';
+    if (resChoice === 'hd' && event.downloadPolicy.paidHdEnabled && !hdUnlockToken) {
+      throw new ForbiddenError('HD download requires unlocking full-resolution access');
+    }
     const photos = await Photo.find({
       _id: { $in: photoIds },
       eventId,
@@ -687,6 +696,193 @@ portalRouter.post('/takedown', async (req: Request, res: Response, next: NextFun
     });
 
     res.status(201).json({ success: true, data: takedown });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * 8. Couple Album Proofing & Retouching Notes
+ */
+portalRouter.get('/proofing/:eventId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const deviceToken = (req.query.deviceToken as string) || 'anonymous';
+    const doc = await ProofingSelection.findOne({ eventId: req.params.eventId, deviceToken }).lean();
+    res.json({ success: true, data: doc });
+  } catch (err) {
+    next(err);
+  }
+});
+
+portalRouter.post('/proofing', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { eventId, deviceToken, clientName, clientEmail, items, status } = req.body as {
+      eventId: string;
+      deviceToken: string;
+      clientName?: string;
+      clientEmail?: string;
+      items: Array<{ photoId: string; note?: string }>;
+      status?: 'draft' | 'submitted';
+    };
+    const event = await Event.findById(eventId);
+    if (!event) throw new NotFoundError('Event not found');
+    const maxAllowed = event.proofingLimit || 60;
+    if ((items || []).length > maxAllowed) {
+      throw new ValidationError(`Album selection limit is ${maxAllowed} photos`);
+    }
+
+    const doc = await ProofingSelection.findOneAndUpdate(
+      { eventId, deviceToken: deviceToken || 'anonymous' },
+      {
+        studioId: event.studioId,
+        clientName: clientName || 'Couple Selection',
+        clientEmail,
+        maxAllowed,
+        items: (items || []).map((it) => ({
+          photoId: new mongoose.Types.ObjectId(it.photoId),
+          note: it.note || '',
+        })),
+        status: status || 'submitted',
+        submittedAt: status === 'submitted' ? new Date() : undefined,
+      },
+      { upsert: true, new: true },
+    );
+
+    if (status === 'submitted') {
+      await Notification.create({
+        studioId: event.studioId,
+        channel: 'in_app',
+        title: 'Album Proofing Submitted',
+        body: `${clientName || 'Couple'} submitted ${items.length} photos with retouching notes for ${event.title}.`,
+        metadata: { eventId, proofingId: String(doc._id) },
+      });
+      emitStudioNotification(String(event.studioId), {
+        title: 'Album Proofing Submitted',
+        eventId,
+      });
+    }
+
+    res.json({ success: true, data: doc });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * 9. Guest Pay-to-Unlock HD Gallery Checkout
+ */
+portalRouter.post('/unlock-hd', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { eventId, provider, guestEmail } = req.body as {
+      eventId: string;
+      provider?: 'razorpay' | 'stripe' | 'mock';
+      guestEmail?: string;
+    };
+    const event = await Event.findById(eventId);
+    if (!event) throw new NotFoundError('Event not found');
+
+    const amountInr = event.downloadPolicy.hdPriceInr || 99;
+    const invoiceNumber = `HD-${new Date().getFullYear()}-${generateToken(3).toUpperCase()}`;
+    const payment = await Payment.create({
+      studioId: event.studioId,
+      eventId: event._id,
+      type: 'pay_per_download',
+      provider: provider || 'mock',
+      amountInr,
+      currency: 'INR',
+      status: 'paid',
+      providerOrderId: `ord_hd_${generateToken(5)}`,
+      providerPaymentId: `pay_hd_${generateToken(5)}`,
+      invoiceNumber,
+      description: `HD Gallery Unlock — ${event.title} (${guestEmail || 'Guest'})`,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        hdUnlockToken: `hd_${payment.invoiceNumber}_${generateToken(6)}`,
+        payment,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * 10. WhatsApp Live Photo Alerts Subscription
+ */
+portalRouter.post('/subscribe-alerts', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { eventId, phone, guestName } = req.body as {
+      eventId: string;
+      phone: string;
+      guestName?: string;
+    };
+    if (!eventId || !phone) throw new ValidationError('eventId and WhatsApp phone are required');
+    const event = await Event.findById(eventId);
+    if (!event) throw new NotFoundError('Event not found');
+
+    const alert = await GuestAlert.findOneAndUpdate(
+      { eventId, phone: phone.trim() },
+      { studioId: event.studioId, guestName: guestName?.trim() },
+      { upsert: true, new: true },
+    );
+
+    const wa = await sendWhatsAppMessage(
+      phone.trim(),
+      `SmartStudio AI: You're subscribed for live photos from ${event.title}! Open anytime: ${env.CLIENT_URL}/portal?code=${event.eventCode}`,
+    );
+
+    res.status(201).json({ success: true, data: { alert, delivery: wa } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * 11. Book Studio Lead Capture Inquiry
+ */
+portalRouter.post('/inquire', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { eventId, studioId, name, phone, email, eventType, eventDate, message } = req.body;
+    if (!name || !phone) throw new ValidationError('Name and phone are required');
+
+    let resolvedStudioId = studioId;
+    if (!resolvedStudioId && eventId) {
+      const evt = await Event.findById(eventId).lean();
+      resolvedStudioId = evt?.studioId;
+    }
+    if (!resolvedStudioId) {
+      const firstStudio = await Studio.findOne().lean();
+      resolvedStudioId = firstStudio?._id;
+    }
+    if (!resolvedStudioId) throw new NotFoundError('Studio not found');
+
+    const lead = await StudioLead.create({
+      studioId: resolvedStudioId,
+      eventId: eventId || undefined,
+      name,
+      phone,
+      email,
+      eventType,
+      eventDate,
+      message,
+    });
+
+    await Notification.create({
+      studioId: resolvedStudioId,
+      channel: 'in_app',
+      title: 'New Booking Inquiry',
+      body: `${name} (${phone}) inquired about ${eventType || 'an upcoming event'}.`,
+      metadata: { leadId: String(lead._id) },
+    });
+    emitStudioNotification(String(resolvedStudioId), {
+      title: 'New Booking Inquiry',
+      name,
+    });
+
+    res.status(201).json({ success: true, data: lead });
   } catch (err) {
     next(err);
   }
