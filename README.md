@@ -17,18 +17,5 @@ A production-grade, multi-tenant AI photography management SaaS where studios up
    - Backend API (`http://localhost:5000`): `npm run dev:server`
    - Frontend (`http://localhost:5173`): `npm run dev:client`
 
-## Demo Credentials (Pre-seeded)
-- **Studio Owner (`MURLIDHAR STUDIO` / `PARMAR GIRISHBHAI`)**: `studio@murlidharstudio.in` / `Password@123`
-- **Platform Admin**: `admin@smartstudio.ai` / `Password@123`
-- **Client**: `client@example.com` / `Password@123`
-- **Demo Event Codes**: `AARAV26`, `SANGEET26`
-
-## Docker Compose
-```bash
-docker compose up --build
-```
-
-## Camera Tethering / Venue Watch-Folder Sync
-```powershell
-node scripts/tether-sync.mjs --folder "D:\TetherShoot" --event <EVENT_ID> --url http://localhost:5000 --email studio@murlidharstudio.in --password Password@123
+node scripts/tether-sync.mjs --folder "D:\TetherShoot" --event studio@murlidharstudio.in --password Password@123
 ```
