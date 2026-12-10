@@ -877,13 +877,22 @@ const ALLOWED_ORIGINS = new Set([
   'http://127.0.0.1:5173',
   'http://localhost:5000',
 ]);
-app.use(cors({
-  origin: (origin, cb) => {
-    if (!origin || ALLOWED_ORIGINS.has(origin) || origin.endsWith('.embarko.app')) return cb(null, true);
-    return cb(new Error('Origin not allowed by CORS policy'));
-  },
-  credentials: true,
-}));
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  const isSameOrigin = Boolean(origin && host && (origin === `http://${host}` || origin === `https://${host}`));
+  const isAllowed = Boolean(
+    !origin ||
+    isSameOrigin ||
+    ALLOWED_ORIGINS.has(origin) ||
+    origin.endsWith('.embarko.app') ||
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin),
+  );
+  return cors({
+    origin: isAllowed ? true : false,
+    credentials: true,
+  })(req, res, next);
+});
 app.use(compression());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
