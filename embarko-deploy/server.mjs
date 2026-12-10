@@ -279,6 +279,67 @@ function saveDb() {
   fs.writeFileSync(DB_FILE, JSON.stringify(db));
 }
 
+async function ensureSangeetShowcasePhotos() {
+  const evt2 = (db.events || []).find((e) => e._id === 'evt_sangeet_26' || e.eventCode === 'SANGEET26');
+  if (!evt2 || (db.photos || []).some((p) => p.eventId === evt2._id)) return;
+  const extras = [
+    { file: 'engagement_ring.jpg', name: '09_rohan_rhea_engagement_ring.jpg', faces: 2, sub: 'Haldi', tags: ['engagement', 'couple'] },
+    { file: 'sangeet_dance.jpg', name: '10_rohan_rhea_sangeet_sparklers.jpg', faces: 4, sub: 'Sangeet', tags: ['sangeet', 'dance'] },
+    { file: 'prewedding_udaipur.jpg', name: '11_kabir_diya_prewedding_lake.jpg', faces: 2, sub: 'Reception', tags: ['prewedding', 'portrait'] },
+    { file: 'varmala_ceremony.jpg', name: '12_royal_varmala_mandap.jpg', faces: 6, sub: 'Wedding Pheras', tags: ['ceremony', 'wedding'] },
+    { file: 'haldi_celebration.jpg', name: '13_haldi_marigold_shower.jpg', faces: 5, sub: 'Haldi', tags: ['haldi', 'candid'] },
+    { file: 'mehendi_portrait.jpg', name: '14_bridal_mehendi_courtyard.jpg', faces: 4, sub: 'Haldi', tags: ['mehendi', 'portrait'] },
+  ];
+  const studio = (db.studios || [])[0];
+  for (let idx = 0; idx < extras.length; idx++) {
+    const ex = extras[idx];
+    const srcPath = path.join(SEED_PHOTOS_DIR, ex.file);
+    if (!fs.existsSync(srcPath)) continue;
+    const buf = await fsp.readFile(srcPath);
+    const variants = await makeVariants(buf, 'MURLIDHAR STUDIO', true);
+    const fid = genId('p_');
+    const origKey = `events/${evt2._id}/orig/${fid}.jpg`;
+    const thumbKey = `events/${evt2._id}/thumb/${fid}.jpg`;
+    const previewKey = `events/${evt2._id}/preview/${fid}.jpg`;
+    await Promise.all([putFile(origKey, variants.original), putFile(thumbKey, variants.thumb), putFile(previewKey, variants.preview)]);
+    const descriptor = await computeImageDescriptor(variants.original);
+    const bytes = variants.original.length + variants.thumb.length + variants.preview.length;
+    db.photos.push({
+      _id: `photo_s2_${idx + 1}`,
+      eventId: evt2._id,
+      studioId: evt2.studioId,
+      originalName: ex.name,
+      storageKey: origKey,
+      thumbKey,
+      previewKey,
+      sizeBytes: bytes,
+      width: variants.width,
+      height: variants.height,
+      blurScore: 185,
+      exposureScore: 0.92,
+      exposureStatus: 'balanced',
+      enhancement: { needed: false, brightnessDelta: 0, contrastMultiplier: 1, reason: 'Balanced' },
+      flags: { duplicate: false, blurry: false, noFace: false, closedEyes: false },
+      bestShotScore: 0.94,
+      faceCount: ex.faces,
+      tags: ex.tags,
+      subEvent: ex.sub,
+      featured: true,
+      hidden: false,
+      source: 'studio',
+      likesCount: 38 + idx * 4,
+      processingStatus: 'done',
+      descriptor,
+      createdAt: new Date(Date.now() - idx * 60000).toISOString(),
+    });
+    if (idx === 0 && !evt2.coverUrl) evt2.coverUrl = signUrl(thumbKey, 86400 * 365);
+    evt2.stats.photoCount += 1;
+    evt2.stats.processedCount += 1;
+    evt2.stats.faceCount += ex.faces;
+    if (studio) studio.storageUsedBytes += bytes;
+  }
+}
+
 async function initDbAndSeed() {
   await fsp.mkdir(STORAGE_DIR, { recursive: true });
   if (fs.existsSync(DB_FILE)) {
@@ -356,6 +417,7 @@ async function initDbAndSeed() {
         }
         db.securityVersion = 2;
       }
+      await ensureSangeetShowcasePhotos();
       saveDb();
       return;
     } catch {
@@ -675,6 +737,7 @@ async function initDbAndSeed() {
   db.events[0].stats.processedCount = specs.length;
   db.events[0].stats.faceCount = totalFaces;
   db.studios[0].storageUsedBytes = totalBytes;
+  await ensureSangeetShowcasePhotos();
 
   db.clusters = [
     { _id: 'cl_bride', eventId: evt1Id, studioId, label: 'Meera (Bride)', representativeFaceId: 'f_bride', representativePhotoId: 'photo_2', faceIds: ['f_bride'], photoIds: ['photo_1', 'photo_2', 'photo_4'] },
