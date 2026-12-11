@@ -23,7 +23,7 @@ export function AnalyticsPage() {
     const evt = statsData?.event;
     return (<StudioLayout title="Event Analytics" subtitle="Track views, unique visitors, selfie searches, and most-liked photos.">
       <div className="mb-6">
-        <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-medium">
+        <select id="analytics-event-select" name="eventId" aria-label="Select Event for Analytics" value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-medium">
           {events.map((e) => (<option key={e._id} value={e._id}>
               {e.title} ({e.eventCode})
             </option>))}

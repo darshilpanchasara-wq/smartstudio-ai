@@ -71,8 +71,8 @@ export function StorageBillingPage() {
           </h2>
           <Input label="Promo Coupon (Try WELCOME20)" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder="WELCOME20"/>
           <div>
-            <label className="block text-xs font-semibold mb-1">Checkout Gateway</label>
-            <select value={provider} onChange={(e) => setProvider(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-medium">
+            <label htmlFor="billing-gateway-select" className="block text-xs font-semibold mb-1">Checkout Gateway</label>
+            <select id="billing-gateway-select" name="paymentProvider" value={provider} onChange={(e) => setProvider(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-medium">
               <option value="mock">Instant Test Checkout (Mock)</option>
               <option value="razorpay">Razorpay (Test Mode)</option>
               <option value="stripe">Stripe (Test Mode)</option>

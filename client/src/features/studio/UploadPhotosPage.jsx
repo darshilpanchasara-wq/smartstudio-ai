@@ -143,16 +143,16 @@ export function UploadPhotosPage() {
         <Card className="p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
             <div className="flex-1 max-w-md">
-              <label className="block text-xs font-semibold mb-1.5">Target Event</label>
-              <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-medium">
+              <label htmlFor="upload-event-select" className="block text-xs font-semibold mb-1.5">Target Event</label>
+              <select id="upload-event-select" name="eventId" value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-medium">
                 {events.map((e) => (<option key={e._id} value={e._id}>
                     {e.title} ({e.eventCode})
                   </option>))}
               </select>
             </div>
             <div className="w-56">
-              <label className="block text-xs font-semibold mb-1.5">Sub-Event / Function</label>
-              <select value={selectedSubEvent} onChange={(e) => setSelectedSubEvent(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-medium">
+              <label htmlFor="upload-subevent-select" className="block text-xs font-semibold mb-1.5">Sub-Event / Function</label>
+              <select id="upload-subevent-select" name="subEvent" value={selectedSubEvent} onChange={(e) => setSelectedSubEvent(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-medium">
                 <option value="">All / Unassigned</option>
                 {(events.find((e) => e._id === selectedEventId)?.subEvents || ['Haldi', 'Sangeet', 'Wedding Pheras', 'Reception']).map((se) => (<option key={se} value={se}>
                     {se}
@@ -161,7 +161,7 @@ export function UploadPhotosPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <input ref={zipInputRef} type="file" accept=".zip" onChange={handleZipUpload} className="hidden"/>
+              <input id="upload-zip-input" name="zipArchive" ref={zipInputRef} type="file" accept=".zip" onChange={handleZipUpload} className="hidden"/>
               <Button variant="outline" onClick={() => zipInputRef.current?.click()} disabled={uploading}>
                 <FileArchive className="w-4 h-4"/> Upload ZIP Archive
               </Button>
@@ -182,7 +182,7 @@ export function UploadPhotosPage() {
         }} className={`border-2 border-dashed rounded-2xl p-10 text-center transition-colors ${isDragging
             ? 'border-violet-500 bg-lavender/60 dark:bg-violet-950/30'
             : 'border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-950'}`}>
-            <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => addFiles(e.target.files)} className="hidden"/>
+            <input id="upload-photos-input" name="eventPhotos" ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => addFiles(e.target.files)} className="hidden"/>
             <div className="w-14 h-14 rounded-2xl bg-lavender text-violet-500 flex items-center justify-center mx-auto mb-4">
               <UploadCloud className="w-7 h-7"/>
             </div>

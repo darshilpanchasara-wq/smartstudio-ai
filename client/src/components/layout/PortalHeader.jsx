@@ -27,7 +27,7 @@ export function PortalHeader({ showAuthLinks = true }) {
         </Link>
 
         <div className="flex items-center gap-2.5">
-          <select value={i18n.language} onChange={(e) => changeLang(e.target.value)} aria-label="Select Language" className="rounded-lg border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-navy dark:text-white">
+          <select id="portal-language-select" name="language" value={i18n.language} onChange={(e) => changeLang(e.target.value)} aria-label="Select Language" className="rounded-lg border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-navy dark:text-white">
             <option value="en">EN</option>
             <option value="hi">हिन्दी</option>
             <option value="gu">ગુજરાતી</option>

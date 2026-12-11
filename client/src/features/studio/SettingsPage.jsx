@@ -129,7 +129,7 @@ export function SettingsPage() {
           <Input label="City" value={city} onChange={(e) => setCity(e.target.value)}/>
           <Input label="Watermark Text" value={watermarkText} onChange={(e) => setWatermarkText(e.target.value)}/>
           <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-            <input type="checkbox" checked={watermarkEnabled} onChange={(e) => setWatermarkEnabled(e.target.checked)}/>
+            <input id="settings-watermark-enabled" name="watermarkEnabled" type="checkbox" checked={watermarkEnabled} onChange={(e) => setWatermarkEnabled(e.target.checked)}/>
             Apply watermark to preview images
           </label>
           <div className="grid grid-cols-2 gap-3">

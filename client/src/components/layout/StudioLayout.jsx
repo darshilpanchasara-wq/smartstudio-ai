@@ -123,7 +123,7 @@ export function StudioLayout({ title, subtitle, children, }) {
             <div className="flex items-center gap-3">
               <form onSubmit={handleSearch} className="hidden md:flex items-center relative">
                 <Search className="w-4 h-4 text-slatebrand absolute left-3"/>
-                <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search events or codes..." className="pl-9 pr-3 py-2 w-60 rounded-[10px] border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 text-sm text-navy dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"/>
+                <input id="studio-topbar-search" name="studioSearch" aria-label="Search events or codes" type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search events or codes..." className="pl-9 pr-3 py-2 w-60 rounded-[10px] border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 text-sm text-navy dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"/>
               </form>
 
               <button onClick={toggleTheme} className="p-2.5 rounded-[10px] border border-borderbrand dark:border-slate-700 text-slatebrand hover:text-navy dark:hover:text-white" aria-label="Toggle color theme">

@@ -93,7 +93,7 @@ export function AiFaceRecognitionPage() {
             <h2 className="font-display text-sm font-semibold">Active AI Recognition Pipeline</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="rounded-lg border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold">
+            <select id="ai-pipeline-event-select" name="eventId" aria-label="Select Event for AI Pipeline" value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="rounded-lg border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold">
               {events.map((e) => (<option key={e._id} value={e._id}>
                   {e.title} ({e.eventCode})
                 </option>))}

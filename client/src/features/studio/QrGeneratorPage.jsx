@@ -48,8 +48,8 @@ export function QrGeneratorPage() {
       <div className="grid lg:grid-cols-2 gap-8 items-start">
         <Card className="p-6 space-y-5">
           <div>
-            <label className="block text-xs font-semibold mb-1.5">Select Event</label>
-            <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-medium">
+            <label htmlFor="qr-event-select" className="block text-xs font-semibold mb-1.5">Select Event</label>
+            <select id="qr-event-select" name="eventId" value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-medium">
               {events.map((e) => (<option key={e._id} value={e._id}>
                   {e.title} ({e.eventCode})
                 </option>))}

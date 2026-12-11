@@ -36,10 +36,17 @@ export function Badge({ variant = 'neutral', children, className = '', }) {
       {children}
     </span>);
 }
-export function Input({ label, error, className = '', ...rest }) {
+export function Input({ label, error, className = '', id, name, ...rest }) {
+    const generatedId = React.useId();
+    const inputId = id || generatedId;
+    const derivedName = name ||
+        (typeof label === 'string' && label
+            ? label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+            : '') ||
+        inputId;
     return (<div className="space-y-1.5">
-      {label && (<label className="block text-xs font-semibold text-navy dark:text-slate-200">{label}</label>)}
-      <input className={`w-full rounded-[10px] border border-borderbrand bg-white dark:bg-slate-900 dark:border-slate-700 px-3.5 py-2.5 text-sm text-navy dark:text-white placeholder:text-slatebrand focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-500 ${className}`} {...rest}/>
+      {label && (<label htmlFor={inputId} className="block text-xs font-semibold text-navy dark:text-slate-200">{label}</label>)}
+      <input id={inputId} name={derivedName} className={`w-full rounded-[10px] border border-borderbrand bg-white dark:bg-slate-900 dark:border-slate-700 px-3.5 py-2.5 text-sm text-navy dark:text-white placeholder:text-slatebrand focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-500 ${className}`} {...rest}/>
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>);
 }

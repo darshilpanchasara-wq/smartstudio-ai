@@ -89,7 +89,7 @@ export function ClientGalleriesPage() {
     return (<StudioLayout title="Client Galleries & Album Builder" subtitle="Curate event photos, auto-build PDF albums, and manage client takedown requests.">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div className="flex flex-wrap items-center gap-3">
-          <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm font-medium">
+          <select id="galleries-event-select" name="eventId" aria-label="Select Event for Client Galleries" value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm font-medium">
             {events.map((e) => (<option key={e._id} value={e._id}>
                 {e.title} ({e.eventCode})
               </option>))}

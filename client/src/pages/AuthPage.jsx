@@ -166,18 +166,18 @@ export function AuthPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'studio-register' && (<>
               <div className="relative">
-                <Input label="Your Full Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="PARMAR GIRISHBHAI" required/>
+                <Input id="auth-full-name" name="name" autoComplete="name" label="Your Full Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="PARMAR GIRISHBHAI" required/>
               </div>
               <div className="relative">
-                <Input label="Studio Name" value={studioName} onChange={(e) => setStudioName(e.target.value)} placeholder="MURLIDHAR STUDIO" required/>
+                <Input id="auth-studio-name" name="studioName" autoComplete="organization" label="Studio Name" value={studioName} onChange={(e) => setStudioName(e.target.value)} placeholder="MURLIDHAR STUDIO" required/>
               </div>
             </>)}
 
-          <Input label="Email Address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="studio@murlidharstudio.in" required/>
+          <Input id="auth-email" name="email" autoComplete="email" label="Email Address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="studio@murlidharstudio.in" required/>
 
           {mode !== 'forgot' && (<div className="space-y-2">
               <div className="relative">
-                <Input label="Password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimum 12 characters (A-Z, a-z, 0-9, !@#$)" autoComplete={mode === 'studio-register' ? 'new-password' : 'current-password'} required/>
+                <Input id="auth-password" name="password" label="Password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimum 12 characters (A-Z, a-z, 0-9, !@#$)" autoComplete={mode === 'studio-register' ? 'new-password' : 'current-password'} required/>
                 <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-8 text-slatebrand hover:text-navy dark:hover:text-white">
                   {showPassword ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}
                 </button>

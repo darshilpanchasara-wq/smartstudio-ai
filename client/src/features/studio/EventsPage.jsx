@@ -92,7 +92,7 @@ export function EventsPage() {
         <div className="flex flex-wrap items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-xs">
             <Search className="w-4 h-4 text-slatebrand absolute left-3 top-3"/>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search events or code..." className="w-full pl-9 pr-3 py-2 rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"/>
+            <input id="events-search-input" name="eventsSearch" aria-label="Search events or code" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search events or code..." className="w-full pl-9 pr-3 py-2 rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"/>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {categories.map((c) => (<button key={c.value} onClick={() => setCategory(c.value)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${category === c.value
@@ -187,8 +187,8 @@ export function EventsPage() {
           <Input label="Event Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Kabir & Diya Udaipur Wedding" required/>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1.5">Category</label>
-              <select value={type} onChange={(e) => setType(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm">
+              <label htmlFor="event-category-select" className="block text-xs font-semibold mb-1.5">Category</label>
+              <select id="event-category-select" name="type" value={type} onChange={(e) => setType(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm">
                 {categories
             .filter((c) => c.value !== 'all')
             .map((c) => (<option key={c.value} value={c.value}>
@@ -201,16 +201,16 @@ export function EventsPage() {
           <Input label="Venue / Location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="City Palace, Jaipur"/>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1.5">Access Privacy</label>
-              <select value={privacy} onChange={(e) => setPrivacy(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm">
+              <label htmlFor="event-privacy-select" className="block text-xs font-semibold mb-1.5">Access Privacy</label>
+              <select id="event-privacy-select" name="privacy" value={privacy} onChange={(e) => setPrivacy(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm">
                 <option value="public">Public via Event Code</option>
                 <option value="password">Password Protected</option>
                 <option value="private">Private (Studio Only)</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1.5">Guest Gallery Scope</label>
-              <select value={accessScope} onChange={(e) => setAccessScope(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm">
+              <label htmlFor="event-access-scope-select" className="block text-xs font-semibold mb-1.5">Guest Gallery Scope</label>
+              <select id="event-access-scope-select" name="accessScope" value={accessScope} onChange={(e) => setAccessScope(e.target.value)} className="w-full rounded-[10px] border border-borderbrand dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm">
                 <option value="full">Full Event + Selfie Match</option>
                 <option value="personal_only">Personal-Only (Selfie Match Only)</option>
               </select>
@@ -222,16 +222,16 @@ export function EventsPage() {
             <Input label="Album Proofing Limit (photos)" type="number" min="5" max="1000" value={proofingLimit} onChange={(e) => setProofingLimit(Number(e.target.value))}/>
             {paidHdEnabled && (<Input label="HD Unlock Price (INR)" type="number" min="10" value={hdPriceInr} onChange={(e) => setHdPriceInr(Number(e.target.value))}/>)}
           </div>
-          <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-            <input type="checkbox" checked={paidHdEnabled} onChange={(e) => setPaidHdEnabled(e.target.checked)} className="rounded border-borderbrand text-violet-500"/>
+          <label htmlFor="event-paid-hd-checkbox" className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+            <input id="event-paid-hd-checkbox" name="paidHdEnabled" type="checkbox" checked={paidHdEnabled} onChange={(e) => setPaidHdEnabled(e.target.checked)} className="rounded border-borderbrand text-violet-500"/>
             Charge guests to unlock unwatermarked HD downloads
           </label>
-          <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-            <input type="checkbox" checked={allowGuestUploads} onChange={(e) => setAllowGuestUploads(e.target.checked)} className="rounded border-borderbrand text-violet-500"/>
+          <label htmlFor="event-guest-uploads-checkbox" className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+            <input id="event-guest-uploads-checkbox" name="allowGuestUploads" type="checkbox" checked={allowGuestUploads} onChange={(e) => setAllowGuestUploads(e.target.checked)} className="rounded border-borderbrand text-violet-500"/>
             Allow guests to upload candid photos into Guest Candids folder
           </label>
-          <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-            <input type="checkbox" checked={watermarkPreviewOnly} onChange={(e) => setWatermarkPreviewOnly(e.target.checked)} className="rounded border-borderbrand text-violet-500"/>
+          <label htmlFor="event-watermark-preview-checkbox" className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+            <input id="event-watermark-preview-checkbox" name="watermarkPreviewOnly" type="checkbox" checked={watermarkPreviewOnly} onChange={(e) => setWatermarkPreviewOnly(e.target.checked)} className="rounded border-borderbrand text-violet-500"/>
             Deliver watermarked previews for downloads
           </label>
           <div className="flex justify-end gap-2 pt-2">

@@ -414,7 +414,7 @@ export function LandingPage() {
             e.preventDefault();
             navigate(`/portal?code=${encodeURIComponent(quickCode.trim().toUpperCase() || 'AARAV26')}`);
         }} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <input value={quickCode} onChange={(e) => setQuickCode(e.target.value.toUpperCase())} placeholder="Event Code (e.g. AARAV26)" className="rounded-xl border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono font-semibold uppercase tracking-wider w-full sm:w-48 outline-none focus:ring-2 focus:ring-violet-500"/>
+            <input id="landing-event-code" name="eventCode" aria-label="Event Code" autoComplete="off" value={quickCode} onChange={(e) => setQuickCode(e.target.value.toUpperCase())} placeholder="Event Code (e.g. AARAV26)" className="rounded-xl border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono font-semibold uppercase tracking-wider w-full sm:w-48 outline-none focus:ring-2 focus:ring-violet-500"/>
             <Button type="submit" size="md" className="w-full sm:w-auto shrink-0">
               <ScanFace className="w-4 h-4"/> Find My Photos
             </Button>

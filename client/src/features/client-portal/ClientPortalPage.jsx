@@ -553,7 +553,7 @@ export function ClientPortalPage() {
                     e.preventDefault();
                     addSelfieFiles(e.dataTransfer.files);
                 }} className="border-2 border-dashed border-borderbrand dark:border-slate-700 rounded-2xl p-8 text-center bg-canvas dark:bg-slate-950 space-y-4">
-                      <input ref={selfieInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => addSelfieFiles(e.target.files)} className="hidden"/>
+                      <input id="portal-selfie-upload" name="selfieFiles" ref={selfieInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => addSelfieFiles(e.target.files)} className="hidden"/>
                       <div className="flex flex-wrap justify-center gap-3">
                         <Button type="button" variant="outline" onClick={() => selfieInputRef.current?.click()}>
                           <UploadCloud className="w-4 h-4"/>
@@ -575,8 +575,8 @@ export function ClientPortalPage() {
                     </div>
 
                     {/* Privacy & Biometric Consent */}
-                    <label className="flex items-start gap-3 p-4 rounded-xl bg-lavender/50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-900 cursor-pointer">
-                      <input type="checkbox" checked={consentAccepted} onChange={(e) => setConsentAccepted(e.target.checked)} className="mt-1 rounded text-violet-500"/>
+                    <label htmlFor="portal-biometric-consent" className="flex items-start gap-3 p-4 rounded-xl bg-lavender/50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-900 cursor-pointer">
+                      <input id="portal-biometric-consent" name="biometricConsent" type="checkbox" checked={consentAccepted} onChange={(e) => setConsentAccepted(e.target.checked)} className="mt-1 rounded text-violet-500"/>
                       <div className="text-xs text-navy dark:text-slate-200 leading-relaxed">
                         <span className="font-semibold flex items-center gap-1.5 text-violet-700 dark:text-violet-300 mb-0.5">
                           <ShieldCheck className="w-4 h-4"/> Biometric Privacy Notice
@@ -626,7 +626,7 @@ export function ClientPortalPage() {
                   {proofingMode && Object.keys(proofingItems).length > 0 && (<Button size="sm" onClick={() => setProofingOpen(true)}>
                       Submit Picks
                     </Button>)}
-                  <select value={resolution} onChange={(e) => setResolution(e.target.value)} className="rounded-[10px] border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 px-3 py-2 text-xs font-semibold">
+                  <select id="portal-download-resolution" name="resolution" aria-label="Download Resolution" value={resolution} onChange={(e) => setResolution(e.target.value)} className="rounded-[10px] border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 px-3 py-2 text-xs font-semibold">
                     <option value="hd">HD Original</option>
                     <option value="web">Web Size</option>
                   </select>
@@ -726,8 +726,8 @@ export function ClientPortalPage() {
                         </button>
                       </div>
                       {proofingMode && (<div className="px-3 pb-3 pt-1 border-t border-borderbrand dark:border-slate-800 space-y-2">
-                          <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                            <input type="checkbox" checked={photo._id in proofingItems} onChange={(e) => {
+                          <label htmlFor={`proofing-pick-${photo._id}`} className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                            <input id={`proofing-pick-${photo._id}`} name={`proofingPick_${photo._id}`} type="checkbox" checked={photo._id in proofingItems} onChange={(e) => {
                             if (e.target.checked) {
                                 setProofingItems((prev) => ({ ...prev, [photo._id]: '' }));
                             }
@@ -741,7 +741,7 @@ export function ClientPortalPage() {
                         }}/>
                             Include in Print Album
                           </label>
-                          {photo._id in proofingItems && (<input value={proofingItems[photo._id]} onChange={(e) => setProofingItems((prev) => ({ ...prev, [photo._id]: e.target.value }))} placeholder="Retouching note (optional)..." className="w-full rounded-lg border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 px-2.5 py-1 text-[11px]"/>)}
+                          {photo._id in proofingItems && (<input id={`proofing-note-${photo._id}`} name={`proofingNote_${photo._id}`} aria-label="Retouching note" value={proofingItems[photo._id]} onChange={(e) => setProofingItems((prev) => ({ ...prev, [photo._id]: e.target.value }))} placeholder="Retouching note (optional)..." className="w-full rounded-lg border border-borderbrand dark:border-slate-700 bg-canvas dark:bg-slate-800 px-2.5 py-1 text-[11px]"/>)}
                         </div>)}
                     </div>);
             })}
@@ -862,7 +862,7 @@ export function ClientPortalPage() {
             {studioBranding?.name || 'the studio'}&apos;s official album.
           </p>
           <Input label="Your Name" value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Rohan Patel" required/>
-          <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setGuestFiles(Array.from(e.target.files || []).slice(0, 10))} className="block w-full text-xs text-slatebrand file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-lavender file:text-violet-700 file:font-semibold"/>
+          <input id="portal-guest-candids-upload" name="guestCandids" aria-label="Upload Guest Candid Photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setGuestFiles(Array.from(e.target.files || []).slice(0, 10))} className="block w-full text-xs text-slatebrand file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-lavender file:text-violet-700 file:font-semibold"/>
           <Button type="submit" loading={guestUploading} disabled={guestFiles.length === 0} className="w-full">
             Upload {guestFiles.length} Photo(s)
           </Button>
