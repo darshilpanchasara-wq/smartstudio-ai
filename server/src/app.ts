@@ -65,6 +65,7 @@ export function createApp() {
       data: {
         status: 'ok',
         service: 'smartstudio-server',
+        realtime: true,
         aiService: ai,
         timestamp: new Date().toISOString(),
       },

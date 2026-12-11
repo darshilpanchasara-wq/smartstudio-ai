@@ -964,6 +964,7 @@ app.get('/api/v1/health', (_req, res) => {
     data: {
       status: 'ok',
       service: 'murlidhar-smartstudio-ai',
+      realtime: false,
       aiService: { ok: true, details: { engine: 'sharp-spatial-512', status: 'ok' } },
       timestamp: new Date().toISOString(),
     },
@@ -1645,6 +1646,7 @@ app.patch('/api/v1/events/:eventId/albums/proofing/:proofingId', authMiddleware,
 
 // Client Portal & Public Showcase
 app.get('/api/v1/portal/showcase', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const activeEvents = db.events.filter((e) => e.status === 'active' && e.privacy === 'public');
   const evtMap = new Map(activeEvents.map((e) => [e._id, e]));
   const slides = db.photos
@@ -2205,7 +2207,7 @@ app.use(express.static(PUBLIC_DIR, {
   },
 }));
 app.get('*', (req, res) => {
-  if (req.path.startsWith('/api/') || req.path.startsWith('/assets/')) {
+  if (req.path.startsWith('/api/') || req.path.startsWith('/assets/') || req.path.startsWith('/socket.io')) {
     return res.status(404).json({ success: false, error: { message: 'Route not found' } });
   }
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');

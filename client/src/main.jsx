@@ -5,7 +5,10 @@ import './index.css';
 import './i18n';
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+        navigator.serviceWorker
+            .register('/sw.js')
+            .then((reg) => reg.update())
+            .catch(() => undefined);
     });
 }
 ReactDOM.createRoot(document.getElementById('root')).render(<React.StrictMode>

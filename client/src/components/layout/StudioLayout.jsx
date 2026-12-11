@@ -16,7 +16,7 @@ const navItems = [
     { to: '/studio/settings', label: 'Settings', icon: Settings },
 ];
 export function StudioLayout({ title, subtitle, children, }) {
-    const { user, studio, logout, theme, toggleTheme } = useAppStore();
+    const { token, user, studio, logout, theme, toggleTheme } = useAppStore();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -28,7 +28,9 @@ export function StudioLayout({ title, subtitle, children, }) {
             const res = await api.get('/notifications');
             return res.data.data;
         },
-        refetchInterval: 30000,
+        enabled: Boolean(token && user),
+        retry: false,
+        refetchInterval: token ? 30000 : false,
     });
     const markAllRead = useMutation({
         mutationFn: () => api.post('/notifications/mark-all-read'),

@@ -59,3 +59,9 @@ export const useAppStore = create((set) => {
         }),
     };
 });
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('smartstudio:unauthorized', () => {
+        useAppStore.getState().logout();
+    });
+}
