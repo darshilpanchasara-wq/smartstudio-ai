@@ -418,6 +418,10 @@ async function initDbAndSeed() {
         db.securityVersion = 2;
       }
       await ensureSangeetShowcasePhotos();
+      for (const evt of db.events || []) {
+        const firstPh = (db.photos || []).find((p) => p.eventId === evt._id && !p.hidden);
+        if (firstPh?.thumbKey) evt.coverUrl = signUrl(firstPh.thumbKey, 86400 * 30);
+      }
       saveDb();
       return;
     } catch {
@@ -1199,6 +1203,14 @@ app.patch('/api/v1/studios/me/leads/:leadId', authMiddleware, requireRole('studi
   res.json({ success: true, data: lead });
 });
 
+const serializeEvent = (e) => {
+  const firstPh = (db.photos || []).find((p) => p.eventId === e._id && !p.hidden);
+  return {
+    ...e,
+    coverUrl: firstPh?.thumbKey ? signUrl(firstPh.thumbKey, 86400 * 30) : e.coverUrl,
+  };
+};
+
 // Events
 app.get('/api/v1/events', authMiddleware, requireRole('studio', 'admin'), (req, res) => {
   const { search = '', type = 'all' } = req.query;
@@ -1208,7 +1220,7 @@ app.get('/api/v1/events', authMiddleware, requireRole('studio', 'admin'), (req, 
     const q = String(search).toLowerCase();
     items = items.filter((e) => e.title.toLowerCase().includes(q) || e.eventCode.toLowerCase().includes(q));
   }
-  res.json({ success: true, data: items });
+  res.json({ success: true, data: items.map(serializeEvent) });
 });
 
 app.post('/api/v1/events', authMiddleware, requireRole('studio', 'admin'), async (req, res) => {
@@ -1661,17 +1673,20 @@ app.get('/api/v1/portal/showcase', (_req, res) => {
   res.json({
     success: true,
     data: {
-      events: activeEvents.map((e) => ({
-        _id: e._id,
-        title: e.title,
-        type: e.type,
-        date: e.date,
-        location: e.location,
-        eventCode: e.eventCode,
-        coverUrl: e.coverUrl,
-        studioName: 'MURLIDHAR STUDIO',
-        photoCount: e.stats?.photoCount || 0,
-      })),
+      events: activeEvents.map((e) => {
+        const se = serializeEvent(e);
+        return {
+          _id: se._id,
+          title: se.title,
+          type: se.type,
+          date: se.date,
+          location: se.location,
+          eventCode: se.eventCode,
+          coverUrl: se.coverUrl,
+          studioName: 'MURLIDHAR STUDIO',
+          photoCount: se.stats?.photoCount || 0,
+        };
+      }),
       slides,
       studioContact: {
         name: db.studios?.[0]?.name || 'MURLIDHAR STUDIO',
