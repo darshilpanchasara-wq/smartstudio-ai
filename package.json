@@ -14,7 +14,7 @@
     "dev:ai": "cd ai-service && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload",
     "build": "npm --workspace=server run build && npm --workspace=client run build",
     "lint": "npm --workspace=server run lint && npm --workspace=client run lint",
-    "format": "prettier --write \"client/src/**/*.{ts,tsx,css}\" \"server/src/**/*.ts\"",
+    "format": "prettier --write \"client/src/**/*.{js,jsx,css}\" \"server/src/**/*.ts\"",
     "test": "npm --workspace=server test && npm --workspace=client test",
     "seed": "npm --workspace=server run seed"
   },
